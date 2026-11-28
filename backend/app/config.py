@@ -1,6 +1,6 @@
 """集中配置：所有可调项从 .env / 环境变量读取，业务代码不散落硬编码。
 
-对应 T0.3：config.py（配置集中 + .env）。
+对应 T0.3（M0 基线）与 T1.1~T1.3（M1 扩展）。
 """
 from __future__ import annotations
 
@@ -30,6 +30,13 @@ def _int(key: str, default: int) -> int:
         return default
 
 
+def _float(key: str, default: float) -> float:
+    try:
+        return float(_env(key, str(default)))
+    except ValueError:
+        return default
+
+
 def _path(key: str, default: Path) -> Path:
     raw = Path(_env(key, str(default)))
     return raw.resolve() if raw.is_absolute() else (BACKEND_DIR / raw).resolve()
@@ -38,7 +45,7 @@ def _path(key: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     APP_NAME: str = "chatbuddy"
-    APP_VERSION: str = "0.1.0"
+    APP_VERSION: str = "1.0.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True
@@ -54,9 +61,20 @@ class Settings:
         "http://localhost:5173",
     )
 
+    # ---- Ollama（T1.1）----
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "qwen2.5:7b-instruct-q4_K_M"
     OLLAMA_NUM_CTX: int = 4096
+    OLLAMA_KEEP_ALIVE: str = "5m"
+    OLLAMA_CONNECT_TIMEOUT: float = 5.0
+    OLLAMA_READ_TIMEOUT: float = 300.0
+    OLLAMA_PRELOAD_ON_STARTUP: bool = True
+
+    # ---- 上下文裁剪（T1.3）：4K 窗口，按轮数 + 长度双阈值 ----
+    CONTEXT_MAX_TURNS: int = 20
+    CONTEXT_MAX_CHARS: int = 12000
+    MAX_MESSAGE_CHARS: int = 2000
+    MAX_SYSTEM_PROMPT_CHARS: int = 2000
 
     # Q2：互斥 + 立即拒绝；超时自动释放兜底，防止异常路径永久占锁
     TASK_TIMEOUT_SECONDS: int = 300
@@ -65,6 +83,10 @@ class Settings:
     # Q6：默认人设收归后端配置，前端提供最小设置面板
     DEFAULT_PERSONA_ID: str = "default"
     DEFAULT_SYSTEM_PROMPT: str = "你是用户的本地 AI 伴侣，用自然、温和、简洁的中文交流。"
+
+    # ---- 显存基线（T1.5）----
+    VRAM_SAMPLE_ENABLED: bool = True
+    VRAM_SAMPLE_INTERVAL: float = 1.0
 
     LOG_LEVEL: str = "INFO"
 
@@ -85,10 +107,20 @@ class Settings:
         set_(self, "OLLAMA_BASE_URL", _env("OLLAMA_BASE_URL", self.OLLAMA_BASE_URL).rstrip("/"))
         set_(self, "OLLAMA_MODEL", _env("OLLAMA_MODEL", self.OLLAMA_MODEL))
         set_(self, "OLLAMA_NUM_CTX", _int("OLLAMA_NUM_CTX", self.OLLAMA_NUM_CTX))
+        set_(self, "OLLAMA_KEEP_ALIVE", _env("OLLAMA_KEEP_ALIVE", self.OLLAMA_KEEP_ALIVE))
+        set_(self, "OLLAMA_CONNECT_TIMEOUT", _float("OLLAMA_CONNECT_TIMEOUT", self.OLLAMA_CONNECT_TIMEOUT))
+        set_(self, "OLLAMA_READ_TIMEOUT", _float("OLLAMA_READ_TIMEOUT", self.OLLAMA_READ_TIMEOUT))
+        set_(self, "OLLAMA_PRELOAD_ON_STARTUP", _bool("OLLAMA_PRELOAD_ON_STARTUP", self.OLLAMA_PRELOAD_ON_STARTUP))
+        set_(self, "CONTEXT_MAX_TURNS", _int("CONTEXT_MAX_TURNS", self.CONTEXT_MAX_TURNS))
+        set_(self, "CONTEXT_MAX_CHARS", _int("CONTEXT_MAX_CHARS", self.CONTEXT_MAX_CHARS))
+        set_(self, "MAX_MESSAGE_CHARS", _int("MAX_MESSAGE_CHARS", self.MAX_MESSAGE_CHARS))
+        set_(self, "MAX_SYSTEM_PROMPT_CHARS", _int("MAX_SYSTEM_PROMPT_CHARS", self.MAX_SYSTEM_PROMPT_CHARS))
         set_(self, "TASK_TIMEOUT_SECONDS", _int("TASK_TIMEOUT_SECONDS", self.TASK_TIMEOUT_SECONDS))
         set_(self, "LOCK_BUSY_HTTP_STATUS", _int("LOCK_BUSY_HTTP_STATUS", self.LOCK_BUSY_HTTP_STATUS))
         set_(self, "DEFAULT_PERSONA_ID", _env("DEFAULT_PERSONA_ID", self.DEFAULT_PERSONA_ID))
         set_(self, "DEFAULT_SYSTEM_PROMPT", _env("DEFAULT_SYSTEM_PROMPT", self.DEFAULT_SYSTEM_PROMPT))
+        set_(self, "VRAM_SAMPLE_ENABLED", _bool("VRAM_SAMPLE_ENABLED", self.VRAM_SAMPLE_ENABLED))
+        set_(self, "VRAM_SAMPLE_INTERVAL", _float("VRAM_SAMPLE_INTERVAL", self.VRAM_SAMPLE_INTERVAL))
         set_(self, "LOG_LEVEL", _env("LOG_LEVEL", self.LOG_LEVEL).upper())
 
     def ensure_dirs(self) -> None:

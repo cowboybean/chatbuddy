@@ -1,5 +1,7 @@
-"""GET /api/v1/status —— M0 冒烟基准接口。"""
+"""GET /api/v1/status —— 服务状态、全局锁、模型与上下文配置（Q5 补齐）。"""
 from __future__ import annotations
+
+import asyncio
 
 from fastapi import APIRouter, Request
 
@@ -13,11 +15,33 @@ router = APIRouter(tags=["status"])
 async def get_status(request: Request) -> ApiResponse:
     lock = request.app.state.task_lock
     db = request.app.state.db
+    llm = request.app.state.llm
+
+    try:
+        health = await asyncio.wait_for(llm.health(), timeout=2.0)
+    except Exception:  # noqa: BLE001
+        health = {"reachable": False, "model_ready": False}
+
+    if not health.get("reachable"):
+        ollama_state = "unreachable"
+    elif health.get("model_ready"):
+        ollama_state = "ready"
+    else:
+        ollama_state = "model_missing"
+
     data = StatusData(
         status=lock.state.value,
         app=settings.APP_NAME,
         version=settings.APP_VERSION,
         lock=lock.snapshot().as_dict(),
         database="connected" if db.connected else "unavailable",
+        model=settings.OLLAMA_MODEL,
+        ollama=ollama_state,
+        context={
+            "max_turns": settings.CONTEXT_MAX_TURNS,
+            "max_chars": settings.CONTEXT_MAX_CHARS,
+            "num_ctx": settings.OLLAMA_NUM_CTX,
+            "turns": request.app.state.turn_counter,
+        },
     )
     return ok(data.model_dump())

@@ -3,20 +3,162 @@ import axios from 'axios'
 // 开发环境走 Vite /api 代理（5173 -> 8000）；生产环境由 8000 自身托管，同源
 const baseURL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 
+// Q12：业务错误统一 200 + code；Q2 特例锁忙用 423。
+// validateStatus 全放行，所有响应都按 body.code 判定，避免 Axios 因非 2xx 直接抛错。
 const http = axios.create({
   baseURL,
-  timeout: 10000,
+  timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
+  validateStatus: () => true,
 })
 
+export const BUSY_CODES = [1001, 2001]
+
+function createError(code, message, data = null) {
+  const err = new Error(message || '请求失败')
+  err.code = Number(code)
+  err.data = data
+  err.isApiError = true
+  err.isBusy = BUSY_CODES.includes(Number(code))
+  return err
+}
+
+function normalize(payload) {
+  if (!payload || typeof payload !== 'object' || !('code' in payload)) {
+    throw createError(5000, '后端响应格式异常')
+  }
+  if (payload.code === 0) return payload
+  throw createError(payload.code, payload.message, payload.data)
+}
+
 http.interceptors.response.use(
-  (response) => response.data,
-  (error) => Promise.reject(error),
+  (response) => normalize(response.data),
+  (error) => {
+    if (error.response?.data) return normalize(error.response.data)
+    if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')) {
+      throw createError(5001, '请求超时，请稍后重试')
+    }
+    throw createError(5001, '无法连接后端服务，请先运行 start_backend.bat')
+  },
 )
 
-/** GET /api/v1/status —— M0 冒烟基准接口 */
+/** GET /api/v1/status */
 export function fetchStatus() {
   return http.get('/status')
+}
+
+/** GET /api/v1/personas（Q6 预设人设） */
+export function listPersonas() {
+  return http.get('/personas')
+}
+
+/** POST /api/v1/session/create */
+export function createSession(payload = {}) {
+  return http.post('/session/create', payload)
+}
+
+/** GET /api/v1/session/{id}/history（Q7 刷新回填） */
+export function fetchHistory(sessionId, limit = 200) {
+  return http.get(`/session/${encodeURIComponent(sessionId)}/history`, { params: { limit } })
+}
+
+/** POST /api/v1/session/{id}/persona（Q6 保存到当前会话） */
+export function updatePersona(sessionId, payload) {
+  return http.post(`/session/${encodeURIComponent(sessionId)}/persona`, payload)
+}
+
+/** POST /api/v1/chat —— 非流式兜底通道 */
+export function chat(payload) {
+  return http.post('/chat', payload, { timeout: 300000 })
+}
+
+function parseFrame(frame) {
+  let event = 'message'
+  const dataLines = []
+  for (const line of frame.split('\n')) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+    // 忽略注释行（: 开头）与 id/retry 字段
+  }
+  return { event, data: dataLines.join('\n') }
+}
+
+/**
+ * POST /api/v1/chat/stream —— SSE 流式主路径（Q1）。
+ * 用 fetch + ReadableStream，因为 EventSource 不支持 POST。
+ * handlers: { onMeta, onToken, onDone, onError }
+ * signal: AbortController.signal，用于「停止生成」中途取消。
+ */
+export async function chatStream(payload, handlers = {}, signal) {
+  let response
+  try {
+    response = await fetch(`${baseURL}/chat/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify(payload),
+      signal,
+    })
+  } catch (err) {
+    if (err.name === 'AbortError') throw err
+    throw createError(5001, '无法连接后端服务，请先运行 start_backend.bat')
+  }
+
+  if (!response.ok || !response.body) {
+    let body = null
+    try {
+      body = await response.json()
+    } catch {
+      /* 非 JSON 响应 */
+    }
+    if (body && body.code !== 0) throw createError(body.code, body.message, body.data)
+    throw createError(5001, `SSE 连接失败（HTTP ${response.status}）`)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+  let receivedDone = false
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let index
+      while ((index = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, index)
+        buffer = buffer.slice(index + 2)
+        const { event, data } = parseFrame(frame)
+        if (!event || event === 'message') continue
+        let parsed = {}
+        try {
+          parsed = data ? JSON.parse(data) : {}
+        } catch {
+          continue
+        }
+        if (event === 'meta') handlers.onMeta?.(parsed)
+        else if (event === 'token') handlers.onToken?.(parsed.text || '')
+        else if (event === 'done') {
+          receivedDone = true
+          handlers.onDone?.(parsed)
+        } else if (event === 'error') {
+          const err = createError(parsed.code || 5001, parsed.message || '生成失败')
+          handlers.onError?.(err)
+          throw err
+        }
+      }
+    }
+    // 兜底：流被服务端提前关闭且未收到 done（如代理缓冲）
+    if (!receivedDone) {
+      handlers.onError?.(createError(5001, '连接中断，请重新发送'))
+    }
+  } finally {
+    try {
+      reader.releaseLock()
+    } catch {
+      /* 已释放 */
+    }
+  }
 }
 
 export default http
