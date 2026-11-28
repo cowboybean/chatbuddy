@@ -41,6 +41,10 @@ chatbuddy/
 | 3 | `build_web.bat` | 构建前端到 `backend/static`（8000 直接托管静态页） |
 | 4 | `start_web_dev.bat` | 启动 `http://127.0.0.1:5173`，`/api` 代理到 8000 |
 
+## 配置
+
+后端配置集中在 `backend/.env`（已 gitignore），模板为 `backend/.env.example`。不创建 `.env` 时 `config.py` 走内置默认值（与模板一致），可直接运行；需要改端口、模型、锁超时、CORS 时复制模板再改即可。
+
 ## M0 出口 DoD
 
 - [x] `GET /api/v1/status` 返回 `idle`
