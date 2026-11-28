@@ -1,0 +1,33 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+*.db
+*.db-wal
+*.db-shm
+
+# ---- Node ----
+node_modules/
+frontend/dist/
+npm-debug.log*
+.vite/
+
+# ---- Build output (Vite outDir -> backend/static) ----
+backend/static/*
+!backend/static/.gitkeep
+
+# ---- Runtime data ----
+backend/data/*
+!backend/data/.gitkeep
+backend/logs/*
+!backend/logs/.gitkeep
+models/
+
+# ---- Editor / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
