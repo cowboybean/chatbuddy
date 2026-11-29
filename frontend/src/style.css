@@ -629,6 +629,70 @@ button:disabled { cursor: not-allowed; }
   margin-left: auto; margin-right: auto;
 }
 
+/* ------------------------------------------------------------ V1.2 补丁 T1.40：更多菜单 / 发现页 */
+/* 左功能栏「更多」弹出菜单（设置入口） */
+.rail-more-wrap { position: relative; }
+.rail-more-mask { position: fixed; inset: 0; z-index: 30; }
+.rail-more-menu {
+  position: absolute; left: 52px; bottom: 0; z-index: 31;
+  width: 176px; padding: 8px;
+  background: #fff; border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
+}
+.rail-more-title {
+  padding: 2px 8px 8px; margin-bottom: 6px;
+  font-size: 11px; color: #a0a0a0; border-bottom: 1px solid #f0f0f0;
+}
+.rail-more-menu button {
+  width: 100%; display: flex; align-items: center; gap: 9px;
+  padding: 9px 8px; border: none; background: transparent; border-radius: 6px;
+  color: var(--text); font-size: 13px; text-align: left;
+}
+.rail-more-menu button:hover { background: #f2f3f5; }
+.rail-more-note { margin: 6px 8px 2px; font-size: 11px; color: #b0b0b0; line-height: 1.6; }
+
+/* 发现页左分栏（对应聊天页会话列表位置） */
+.wx-app.discover .wx-list { background: #f7f8fa; }
+.discover-list { background: transparent; }
+.discover-list-head { flex-shrink: 0; padding: 22px 18px 14px; }
+.discover-list-head h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--text); }
+.discover-items { display: flex; flex-direction: column; gap: 4px; padding: 0 10px; }
+.discover-item {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; border: none; background: transparent; border-radius: 7px;
+  color: var(--text); font-size: 14px; text-align: left;
+}
+.discover-item:hover { background: #eceef0; }
+.discover-item.active { background: var(--wx-green); color: #fff; }
+.discover-item.active:hover { background: var(--wx-green-dark); }
+.discover-item-icon { display: flex; flex-shrink: 0; }
+.discover-item-label { flex: 1; }
+.discover-list-foot {
+  margin-top: auto; padding: 14px 18px;
+  border-top: 1px solid #ededed; font-size: 11px; color: #b0b0b0; line-height: 1.7;
+}
+
+/* 发现页右分栏占位 */
+.discover-content { background: #fff; }
+.discover-head {
+  flex-shrink: 0; height: 62px; display: flex; align-items: center; gap: 10px;
+  padding: 0 20px; border-bottom: 1px solid var(--border);
+}
+.discover-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.discover-placeholder {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px;
+  padding: 30px; text-align: center;
+}
+.discover-placeholder-icon {
+  width: 96px; height: 96px; border-radius: 24px; margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: center;
+  background: #f2f4f6; color: #b7bdc4;
+}
+.discover-placeholder h3 { margin: 0; font-size: 17px; font-weight: 600; color: #6b7280; }
+.discover-placeholder p { margin: 0; font-size: 13px; color: #9aa0a6; }
+.discover-placeholder span { font-size: 12px; color: #c0c4c9; }
+
 /* ------------------------------------------------------------ 响应式：窄屏折叠单栏 */
 @media (max-width: 900px) {
   .wx-list { width: 220px; flex-basis: 220px; }
@@ -645,8 +709,13 @@ button:disabled { cursor: not-allowed; }
     padding: 0; border-top: 1px solid #e0e0e0;
     background: #f7f7f7;
   }
-  .rail-top, .rail-bottom, .rail-item.muted { display: none; }
-  .rail-nav { flex-direction: row; justify-content: space-around; gap: 0; }
+  .rail-top, .rail-item.muted { display: none; }
+  .rail-nav { flex: 1; flex-direction: row; justify-content: space-around; gap: 0; }
+  /* T1.40：窄屏保留 rail-bottom 的「更多」按钮，作为设置入口 */
+  .rail-bottom { display: flex; flex-direction: row; margin-top: 0; }
+  .rail-bottom .rail-item { width: 64px; height: 56px; color: #7a7a7a; border-radius: 0; }
+  .rail-bottom .rail-item:hover { background: #eaeaea; }
+  .rail-bottom .rail-item.active { color: var(--wx-green); background: #eaeaea; }
   .rail-item { width: 64px; height: 56px; color: #7a7a7a; border-radius: 0; }
   .rail-item.active { color: var(--wx-green); background: #eaeaea; }
   .rail-item:hover { background: #eaeaea; }
@@ -672,6 +741,11 @@ button:disabled { cursor: not-allowed; }
   .avatar-picker { gap: 6px; }
   .avatar-picker button { flex: 0 0 36px; width: 36px; height: 36px; font-size: 19px; }
   .composer-hint { display: none; }
+  /* T1.40：发现页窄屏适配 */
+  .rail-more-menu { position: fixed; left: auto; right: 10px; bottom: 62px; }
+  .discover-head { height: 54px; padding: 0 14px; }
+  .discover-list-head { padding: 16px 14px 10px; }
+  .discover-placeholder { padding: 20px; }
   .wx-toast { bottom: 72px; max-width: 88vw; white-space: normal; text-align: center; }
 
   /* 伴侣详情：移动端底部弹层 */

@@ -98,6 +98,20 @@ const props = defineProps({
       <path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 9 4.5 9 6 0 .8-1.1 2.3-2.8 3.6M6.3 7.7C4.3 9 3 10.8 3 12c0 1.5 4 6 9 6 1.3 0 2.5-.3 3.6-.8" />
       <path d="M9.8 10.1a3 3 0 0 0 4.1 4.1" />
     </template>
+    <!-- T1.40：发现页图标（指南针 / 直播 / 朋友圈） -->
+    <template v-else-if="name === 'discover'">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.3 8.7-1.9 4.7-4.7 1.9 1.9-4.7 4.7-1.9Z" />
+    </template>
+    <template v-else-if="name === 'live'">
+      <rect x="3" y="5.5" width="13" height="13" rx="3" />
+      <path d="m16 10 5-3v10l-5-3" />
+    </template>
+    <template v-else-if="name === 'moments'">
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.9" />
+      <path d="M12 3.5v5.6M12 14.9v5.6M3.5 12h5.6M14.9 12h5.6" />
+    </template>
     <template v-else>
       <circle cx="12" cy="12" r="8.5" />
     </template>

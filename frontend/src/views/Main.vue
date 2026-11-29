@@ -9,6 +9,8 @@ import ProfileDetail from '../components/ProfileDetail.vue'
 import AddCompanion from '../components/AddCompanion.vue'
 import NearbyPanel from '../components/NearbyPanel.vue'
 import SettingsPanel from '../components/SettingsPanel.vue'
+import DiscoverList from '../components/DiscoverList.vue'
+import DiscoverContent from '../components/DiscoverContent.vue'
 import EmptyState from '../components/EmptyState.vue'
 
 /**
@@ -19,28 +21,31 @@ import EmptyState from '../components/EmptyState.vue'
 const store = useAppStore()
 let statusTimer = null
 
-const listComponent = computed(() =>
-  store.activeNav === 'contacts' ? ContactsPanel : ConversationList,
-)
+const listComponent = computed(() => {
+  if (store.activeNav === 'discover') return DiscoverList // T1.40：发现页左分栏
+  return store.activeNav === 'contacts' ? ContactsPanel : ConversationList
+})
 const contentComponent = computed(() => ({
   chat: ChatPanel,
   profile: ProfileDetail,
   add: AddCompanion,
   nearby: NearbyPanel,
   settings: SettingsPanel,
+  discover: DiscoverContent, // T1.40：发现页右分栏占位
   empty: null,
 }[store.contentRoute] || null))
 const emptyTitle = computed(() =>
   store.activeNav === 'contacts' ? '选择一位伴侣查看档案' : '选择一个会话开始聊天',
 )
-const contentKey = computed(() =>
-  `${store.contentRoute}:${store.contentRoute === 'profile' ? store.selectedProfileId : store.sessionId}`,
-)
+const contentKey = computed(() => {
+  if (store.contentRoute === 'discover') return `discover:${store.discoverTab}`
+  return `${store.contentRoute}:${store.contentRoute === 'profile' ? store.selectedProfileId : store.sessionId}`
+})
 
 onMounted(async () => {
   await store.init()
   // 可选视图直达参数（便于验收 / 截图，不影响默认行为）：
-  // ?v=contacts | nearby | add | settings | profile:<id>
+  // ?v=contacts | nearby | add | settings | discover | profile:<id>
   const params = new URLSearchParams(window.location.search)
   const session = params.get('s')
   if (session) await store.selectSession(session)
@@ -49,6 +54,7 @@ onMounted(async () => {
   else if (view === 'nearby') await store.openNearby()
   else if (view === 'add') await store.openAdd()
   else if (view === 'settings') await store.openSettings()
+  else if (view === 'discover') await store.openDiscover()
   else if (view && view.startsWith('profile:')) await store.openProfile(view.slice(8))
   statusTimer = setInterval(() => store.refreshStatus(), 15000)
 })
@@ -61,6 +67,7 @@ onUnmounted(() => { if (statusTimer) clearInterval(statusTimer) })
     :class="{
       'mobile-content': store.mobileView === 'content',
       'no-list': store.activeNav === 'settings',
+      'discover': store.activeNav === 'discover',
     }"
   >
     <SideNav />

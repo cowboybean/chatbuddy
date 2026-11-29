@@ -42,8 +42,8 @@ export const useAppStore = defineStore('app', () => {
   const sessions = ref([])
   const nearby = ref([])
   const settingsData = ref({ config: {}, effective: {} })
-  const activeNav = ref('chat') // chat | contacts | settings
-  const contentRoute = ref('empty') // chat | profile | add | nearby | settings | empty
+  const activeNav = ref('chat') // chat | contacts | discover | settings
+  const contentRoute = ref('empty') // chat | profile | add | nearby | settings | discover | empty
   const selectedProfileId = ref('')
   const currentProfile = ref(null) // 当前会话绑定的伴侣 { id, name, avatar }
   const mobileView = ref('list') // list | content（窄屏单栏逐级切换）
@@ -54,6 +54,7 @@ export const useAppStore = defineStore('app', () => {
   // ------------------------------------------------------------ V1.2 状态
   const userProfile = ref(null) // 用户档案 { name, nickname, gender, avatar, birthday, age, signature }
   const hiddenSessionIds = ref(readHiddenSessions()) // T1.39：从列表移除但保留聊天记录的会话
+  const discoverTab = ref('live') // T1.40：发现页当前项目 live | moments
 
   let controller = null
   let noticeTimer = null
@@ -199,6 +200,8 @@ export const useAppStore = defineStore('app', () => {
     } else if (nav === 'settings') {
       contentRoute.value = 'settings'
       await loadSettings('global')
+    } else if (nav === 'discover') {
+      contentRoute.value = 'discover'
     } else {
       // 通讯录：保留已打开的详情 / 添加 / 附近的人，否则显示空态
       if (!['profile', 'add', 'nearby'].includes(contentRoute.value)) {
@@ -262,6 +265,28 @@ export const useAppStore = defineStore('app', () => {
     contentRoute.value = 'settings'
     mobileView.value = 'content'
     await loadSettings('global')
+  }
+
+  /**
+   * V1.2 补丁 T1.40：打开「发现」页（左右分栏，与聊天页同构）。
+   * 从其它栏目进入时默认选中第一个项目「直播」；已在发现页则保留当前选择。
+   */
+  async function openDiscover() {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    if (activeNav.value !== 'discover') discoverTab.value = 'live'
+    activeNav.value = 'discover'
+    contentRoute.value = 'discover'
+    searchQuery.value = ''
+    mobileView.value = 'list'
+  }
+
+  /** T1.40：切换发现页项目，窄屏同时切到内容栏（桌面端无影响）。 */
+  function selectDiscoverTab(tab) {
+    discoverTab.value = tab
+    activeNav.value = 'discover'
+    contentRoute.value = 'discover'
+    mobileView.value = 'content'
   }
 
   function backToList() { mobileView.value = 'list' }
@@ -514,5 +539,7 @@ export const useAppStore = defineStore('app', () => {
     userProfile, loadUserProfile, saveUserProfile,
     // V1.2 补丁 T1.39
     hiddenSessionIds, isHidden, hideCurrentSession, unhideSession,
+    // V1.2 补丁 T1.40
+    discoverTab, openDiscover, selectDiscoverTab,
   }
 })
