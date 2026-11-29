@@ -508,6 +508,13 @@ button:disabled { cursor: not-allowed; }
 }
 .btn-primary.full { width: 100%; }
 .btn-primary.full:disabled { background: #e5f6ec; border-color: #cdebd9; color: var(--wx-green-dark); opacity: 1; }
+/* V1.2 补丁（T1.37）：已添加的预置伴侣显示「去聊天」——描边可点击态，区别于实心「添加为伴侣」 */
+.btn-primary.full.btn-chat {
+  background: #fff; border-color: var(--wx-green); color: var(--wx-green-dark);
+}
+.btn-primary.full.btn-chat:hover:not(:disabled) {
+  background: #eef9f2; border-color: var(--wx-green-dark); color: var(--wx-green-dark);
+}
 .nearby-foot { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #a0a0a0; margin: 6px 0 0; }
 
 .settings-scroll { background: #fff; }

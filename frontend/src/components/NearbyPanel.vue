@@ -4,14 +4,23 @@ import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 import Avatar from './Avatar.vue'
 
-/** 右侧内容区 · 附近的人（E 模块 / D3）：随机 3 张预置伴侣卡片，可一键添加。 */
+/**
+ * 右侧内容区 · 附近的人（E 模块 / D3）：随机 3 张预置伴侣卡片，可一键添加。
+ * V1.2 补丁（T1.37）：已添加进通讯录的卡片按钮改为「去聊天」，点击打开该伴侣会话。
+ */
 const store = useAppStore()
 const busy = ref(false)
-const justAdded = ref({})
 
-const addedIds = computed(() =>
-  new Set(store.profiles.filter((p) => p.preset_id).map((p) => p.preset_id)),
+// preset_id → profile_id：已添加的预置伴侣（会话与伴侣一对一，profile_id 即会话归属）
+const addedMap = computed(() =>
+  Object.fromEntries(
+    store.profiles.filter((p) => p.preset_id).map((p) => [p.preset_id, p.id]),
+  ),
 )
+
+function addedProfileId(presetId) {
+  return addedMap.value[presetId] || ''
+}
 
 function presetName(id) {
   return store.presets.find((item) => item.id === id)?.name || id
@@ -26,12 +35,26 @@ async function add(item) {
   if (busy.value) return
   busy.value = true
   try {
-    const res = await store.addFromPreset(item.id)
-    if (!res?.already_added) justAdded.value = { ...justAdded.value, [item.id]: true }
+    await store.addFromPreset(item.id)
+    // addFromPreset 内部已刷新 profiles，addedMap 响应式更新，按钮自动变为「去聊天」
   } catch (err) {
     store.showNotice(err.message || '添加失败')
   } finally {
     busy.value = false
+  }
+}
+
+async function goChat(item) {
+  const profileId = addedProfileId(item.id)
+  if (!profileId) { store.showNotice('伴侣信息尚未同步，请稍后重试'); return }
+  if (store.busy) { store.showNotice('请等待当前回复完成'); return }
+  try {
+    // newSession 对同一伴侣幂等：已有会话直接打开，没有则创建，并切到聊天视图
+    const result = await store.newSession(profileId)
+    if (!result) return // 未保存离开守卫 / 忙碌，newSession 已给出提示
+    store.showNotice(result.reused ? `已打开「${item.name}」的会话` : `已和「${item.name}」开始聊天`)
+  } catch (err) {
+    store.showNotice(err.message || '打开会话失败')
   }
 }
 
@@ -78,11 +101,13 @@ onMounted(refresh)
           </div>
           <p class="nearby-impression">「{{ item.impression || '还没有留下印象' }}」</p>
           <button
-            class="btn-primary full" :disabled="addedIds.has(item.id) || busy"
-            @click="add(item)"
+            class="btn-primary full"
+            :class="{ 'btn-chat': addedProfileId(item.id) }"
+            :disabled="busy"
+            @click="addedProfileId(item.id) ? goChat(item) : add(item)"
           >
-            <Icon v-if="addedIds.has(item.id)" name="check" :size="15" />
-            {{ addedIds.has(item.id) ? (justAdded[item.id] ? '刚刚添加' : '已在通讯录') : '添加为伴侣' }}
+            <Icon v-if="addedProfileId(item.id)" name="chat" :size="15" />
+            {{ addedProfileId(item.id) ? '去聊天' : '添加为伴侣' }}
           </button>
         </article>
       </div>
@@ -92,7 +117,7 @@ onMounted(refresh)
       </div>
 
       <p class="nearby-foot">
-        <Icon name="info" :size="13" /> 预置库为只读种子数据；一键添加后可在通讯录里编辑档案。
+        <Icon name="info" :size="13" /> 预置库为只读种子数据；添加后按钮变为「去聊天」可直接打开会话，档案可在通讯录里编辑。
       </p>
     </div>
   </div>
