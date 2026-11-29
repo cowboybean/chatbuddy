@@ -147,9 +147,14 @@ class OllamaClient:
         messages: list[dict[str, str]],
         *,
         cancel_event: asyncio.Event | None = None,
+        options: dict[str, Any] | None = None,
     ) -> ChatResult:
-        """非流式对话（/chat 兜底通道）。"""
-        payload = self._payload(messages, stream=False)
+        """非流式对话（/chat 兜底通道）。
+
+        V1.1：options 由两层配置透传 Ollama（temperature / top_p / num_predict）；
+        不传时与 V1.0 完全一致（仅 num_ctx）。
+        """
+        payload = self._payload(messages, stream=False, options=options or {})
         started = time.perf_counter()
         try:
             client = await self._get_client()
@@ -178,12 +183,14 @@ class OllamaClient:
         messages: list[dict[str, str]],
         *,
         cancel_event: asyncio.Event | None = None,
+        options: dict[str, Any] | None = None,
     ) -> AsyncIterator[StreamChunk]:
         """流式对话（/chat/stream 主路径）：逐块 yield token，末尾 yield done。
 
         取消方式：cancel_event 置位、或调用方关闭生成器（async with 自动断开连接）。
+        V1.1：options 由两层配置透传，默认不传时与 V1.0 一致。
         """
-        payload = self._payload(messages, stream=True)
+        payload = self._payload(messages, stream=True, options=options or {})
         started = time.perf_counter()
         first_token_ms: float | None = None
         usage: dict[str, Any] = {}

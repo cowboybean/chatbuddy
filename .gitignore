@@ -26,6 +26,9 @@ backend/logs/*
 !backend/logs/.gitkeep
 models/
 
+# ---- Headless browser temp profiles (visual acceptance screenshots) ----
+docs/.edge-*/
+
 # ---- Portable Ollama (never installed on C: drive) ----
 tools/ollama/
 tools/*.zip

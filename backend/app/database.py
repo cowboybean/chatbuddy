@@ -1,10 +1,12 @@
-"""SQLite 持久化：四表一次建齐 + WAL（T0.5）。
+"""SQLite 持久化：M0 四表 + V1.1 四表与一增列，WAL（T0.5 / T1.15）。
 
-设计原则：M0 就把 M1/M2/M3 需要的表建好，避免二/三期做 schema 迁移。
-- sessions      会话（M1）
-- messages      消息（M1，流式 /chat/stream 落库）
-- image_records 生图记录（M2，ComfyUI 参数预留）
-- audio_records 语音记录（M3，Q10 要求 voice_id 参与缓存隔离）
+设计原则：M0 就把 M1/M2/M3 需要的表建好，避免二期做 schema 迁移。
+V1.1（T1.15）新增 profiles / persona_presets / preset_companions / settings
+四表，sessions 增 profile_id 列。
+
+迁移硬约束（IMA 03 条目 4.2）：V1.0 旧库免手工迁移、向后兼容。
+init_schema() 内幂等执行：建表 → 增列 → 写内置种子 → 旧会话归并到默认伴侣，
+可重复启动，不改 V1.0 四表已有列与数据。
 """
 from __future__ import annotations
 
@@ -78,9 +80,83 @@ CREATE TABLE IF NOT EXISTS audio_records (
 );
 CREATE INDEX IF NOT EXISTS idx_audio_session ON audio_records(session_id, id);
 CREATE INDEX IF NOT EXISTS idx_audio_voice ON audio_records(voice_id, text);
+
+-- ============================================================ V1.1（T1.15）
+-- 伴侣档案：一伴侣一行（D2 / D4）
+CREATE TABLE IF NOT EXISTS profiles (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    alias           TEXT NOT NULL DEFAULT '',
+    avatar          TEXT NOT NULL DEFAULT '🙂',
+    tagline         TEXT NOT NULL DEFAULT '',
+    call_me         TEXT NOT NULL DEFAULT '',
+    my_nickname     TEXT NOT NULL DEFAULT '',
+    relations       TEXT NOT NULL DEFAULT '[]',
+    impression      TEXT NOT NULL DEFAULT '',
+    affinity        INTEGER NOT NULL DEFAULT 50,
+    personality_id  TEXT NOT NULL DEFAULT 'default',
+    source          TEXT NOT NULL DEFAULT 'manual',
+    preset_id       TEXT,
+    is_default      INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profiles_created ON profiles(created_at DESC);
+
+-- 性格 / 人设预设：取代 V1.0 硬编码 4 预设，支持增删改与恢复默认
+CREATE TABLE IF NOT EXISTS persona_presets (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    description     TEXT NOT NULL DEFAULT '',
+    system_prompt   TEXT NOT NULL,
+    is_builtin      INTEGER NOT NULL DEFAULT 0,
+    sort            INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
+
+-- 系统预置伴侣库（只读种子，D3：附近的人）
+CREATE TABLE IF NOT EXISTS preset_companions (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    avatar          TEXT NOT NULL DEFAULT '🙂',
+    tagline         TEXT NOT NULL DEFAULT '',
+    personality_id  TEXT NOT NULL DEFAULT 'default',
+    relations       TEXT NOT NULL DEFAULT '[]',
+    impression      TEXT NOT NULL DEFAULT '',
+    affinity        INTEGER NOT NULL DEFAULT 50,
+    bio             TEXT NOT NULL DEFAULT '',
+    sort            INTEGER NOT NULL DEFAULT 0
+);
+
+-- 两层配置：global（全局默认） / session（会话覆盖）
+-- 可空业务字段表示「不覆盖，沿用 config.py 默认值」，保证 V1.0 默认路径零变化。
+CREATE TABLE IF NOT EXISTS settings (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    scope           TEXT NOT NULL,
+    session_id      TEXT NOT NULL DEFAULT '',
+    profile_id      TEXT,
+    context_rounds  INTEGER,
+    max_chars       INTEGER,
+    temperature     REAL,
+    top_p           REAL,
+    max_tokens      INTEGER,
+    stream_enabled  INTEGER NOT NULL DEFAULT 1,
+    updated_at      TEXT NOT NULL,
+    UNIQUE (scope, session_id)
+);
 """
 
-EXPECTED_TABLES = ("sessions", "messages", "image_records", "audio_records")
+EXPECTED_TABLES = (
+    "sessions",
+    "messages",
+    "image_records",
+    "audio_records",
+    "profiles",
+    "persona_presets",
+    "preset_companions",
+    "settings",
+)
 
 
 class Database:
@@ -105,11 +181,29 @@ class Database:
         await self._conn.commit()
         logger.info(f"[db] connected: {self.db_path} (WAL on)")
 
+    async def _ensure_column(self, table: str, column: str, declaration: str) -> bool:
+        """幂等增列：V1.0 旧库无该列时补上，已有则跳过。"""
+        rows = await self.fetch_all(f"PRAGMA table_info({table})")
+        if any(row["name"] == column for row in rows):
+            return False
+        if self._conn is None:
+            raise RuntimeError("database not connected")
+        await self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}")
+        logger.info(f"[db] migrated: {table}.{column} added")
+        return True
+
     async def init_schema(self) -> None:
         if self._conn is None:
             raise RuntimeError("database not connected")
         await self._conn.executescript(SCHEMA_SQL)
+        # sessions.profile_id 统一走增列，保证新库 / V1.0 旧库路径一致
+        await self._ensure_column("sessions", "profile_id", "TEXT")
         await self._conn.commit()
+
+        # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
+        from app.profile.migration import migrate_v11
+
+        await migrate_v11(self)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
@@ -118,6 +212,10 @@ class Database:
         async with self._conn.execute(sql, tuple(params)) as cursor:
             rows = await cursor.fetchall()
         return [dict(row) for row in rows]
+
+    async def fetch_one(self, sql: str, params: Iterable[Any] = ()) -> dict[str, Any] | None:
+        rows = await self.fetch_all(sql, params)
+        return rows[0] if rows else None
 
     async def execute(self, sql: str, params: Iterable[Any] = ()) -> None:
         if self._conn is None:

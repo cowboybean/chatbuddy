@@ -4,8 +4,13 @@ import * as api from '../api'
 
 const SESSION_KEY = 'chatbuddy.session_id'
 
-/** 全局应用状态：会话、消息、busy、人设、服务状态、语音开关（M3 预留）。 */
+/**
+ * 全局应用状态（V1.1）。
+ * V1.0 的会话 / 消息 / SSE 发送逻辑完整保留，保证回归零回退；
+ * V1.1 新增多伴侣档案、性格预设、附近的人、会话列表、两层配置与三栏路由状态。
+ */
 export const useAppStore = defineStore('app', () => {
+  // ------------------------------------------------------------ V1.0 状态
   const sessionId = ref(localStorage.getItem(SESSION_KEY) || '')
   const messages = ref([])
   const busy = ref(false)
@@ -21,12 +26,33 @@ export const useAppStore = defineStore('app', () => {
   const error = ref('')
   const notice = ref('')
   const voiceEnabled = ref(false) // M3 语音开关预留
-  const settingsOpen = ref(false)
+
+  // ------------------------------------------------------------ V1.1 状态
+  const profiles = ref([])
+  const presets = ref([])
+  const sessions = ref([])
+  const nearby = ref([])
+  const settingsData = ref({ config: {}, effective: {} })
+  const activeNav = ref('chat') // chat | contacts | settings
+  const contentRoute = ref('empty') // chat | profile | add | nearby | settings | empty
+  const selectedProfileId = ref('')
+  const currentProfile = ref(null) // 当前会话绑定的伴侣 { id, name, avatar }
+  const mobileView = ref('list') // list | content（窄屏单栏逐级切换）
+  const unread = ref({})
+  const searchQuery = ref('')
+  let leaveGuard = null // 详情面板「未保存离开」守卫
 
   let controller = null
   let noticeTimer = null
 
   const canSend = computed(() => !busy.value && !!sessionId.value && status.value !== 'offline')
+  const defaultProfile = computed(() => profiles.value.find((p) => p.is_default) || null)
+  const selectedProfile = computed(
+    () => profiles.value.find((p) => p.id === selectedProfileId.value) || null,
+  )
+  const activeSession = computed(
+    () => sessions.value.find((s) => s.id === sessionId.value) || null,
+  )
 
   function showNotice(text) {
     notice.value = text
@@ -41,6 +67,14 @@ export const useAppStore = defineStore('app', () => {
 
   function clearError() { error.value = '' }
 
+  function registerLeaveGuard(fn) { leaveGuard = fn }
+  function clearLeaveGuard() { leaveGuard = null }
+  async function canLeave() {
+    if (!leaveGuard) return true
+    return await leaveGuard()
+  }
+
+  // ------------------------------------------------------------ 加载器
   async function refreshStatus() {
     try {
       const res = await api.fetchStatus()
@@ -59,9 +93,42 @@ export const useAppStore = defineStore('app', () => {
     try {
       const res = await api.listPersonas()
       personas.value = res.data?.personas || []
-    } catch {
-      personas.value = []
-    }
+    } catch { personas.value = [] }
+  }
+
+  async function loadProfiles() {
+    try {
+      const res = await api.listProfiles()
+      profiles.value = res.data?.profiles || []
+    } catch { profiles.value = [] }
+  }
+
+  async function loadPresets() {
+    try {
+      const res = await api.listPresets()
+      presets.value = res.data?.presets || []
+    } catch { presets.value = [] }
+  }
+
+  async function loadSessions() {
+    try {
+      const res = await api.listSessions()
+      sessions.value = res.data?.sessions || []
+    } catch { sessions.value = [] }
+  }
+
+  async function loadSettings(scope = 'global') {
+    try {
+      const res = await api.getSettings(scope, scope === 'session' ? sessionId.value : '')
+      settingsData.value = res.data || { config: {}, effective: {} }
+    } catch { settingsData.value = { config: {}, effective: {} } }
+  }
+
+  async function loadNearby(count = 3) {
+    try {
+      const res = await api.fetchNearby(count)
+      nearby.value = res.data?.companions || []
+    } catch { nearby.value = [] }
   }
 
   async function loadHistory() {
@@ -76,71 +143,187 @@ export const useAppStore = defineStore('app', () => {
     }))
     personaId.value = data.persona_id || 'default'
     systemPrompt.value = data.system_prompt || ''
+    currentProfile.value = data.profile || null
   }
 
-  async function newSession() {
-    const res = await api.createSession({
-      persona_id: personaId.value === 'custom' ? undefined : personaId.value,
-      system_prompt: personaId.value === 'custom' ? systemPrompt.value : undefined,
-    })
+  // ------------------------------------------------------------ 导航与路由
+  async function switchNav(nav) {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = nav
+    mobileView.value = 'list'
+    searchQuery.value = ''
+    if (nav === 'chat') {
+      contentRoute.value = sessionId.value ? 'chat' : 'empty'
+    } else if (nav === 'settings') {
+      contentRoute.value = 'settings'
+      await loadSettings('global')
+    } else {
+      // 通讯录：保留已打开的详情 / 添加 / 附近的人，否则显示空态
+      if (!['profile', 'add', 'nearby'].includes(contentRoute.value)) {
+        contentRoute.value = 'empty'
+      }
+    }
+  }
+
+  async function openChat() {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = 'chat'
+    contentRoute.value = sessionId.value ? 'chat' : 'empty'
+    mobileView.value = 'content'
+  }
+
+  async function selectSession(id) {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    setSession(id)
+    unread.value = { ...unread.value, [id]: 0 }
+    activeNav.value = 'chat'
+    contentRoute.value = 'chat'
+    mobileView.value = 'content'
+    error.value = ''
+    try { await loadHistory() } catch (err) { showNotice(err.message || '会话加载失败') }
+    await loadSettings('session')
+  }
+
+  async function openProfile(id) {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = 'contacts'
+    selectedProfileId.value = id
+    contentRoute.value = 'profile'
+    mobileView.value = 'content'
+  }
+
+  async function openAdd() {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = 'contacts'
+    contentRoute.value = 'add'
+    mobileView.value = 'content'
+  }
+
+  async function openNearby() {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = 'contacts'
+    contentRoute.value = 'nearby'
+    mobileView.value = 'content'
+    await loadNearby(3)
+  }
+
+  async function openSettings() {
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    activeNav.value = 'settings'
+    contentRoute.value = 'settings'
+    mobileView.value = 'content'
+    await loadSettings('global')
+  }
+
+  function backToList() { mobileView.value = 'list' }
+
+  // ------------------------------------------------------------ 会话
+  async function newSession(profileId = '') {
+    if (busy.value) {
+      showNotice('请等待当前回复完成')
+      return
+    }
+    if (!(await canLeave())) return
+    clearLeaveGuard()
+    const target = profileId || defaultProfile.value?.id || ''
+    const res = await api.createSession({ profile_id: target || undefined })
     setSession(res.data.session_id)
     messages.value = []
     personaId.value = res.data.persona_id || 'default'
     systemPrompt.value = res.data.system_prompt || ''
+    const found = profiles.value.find((p) => p.id === (res.data.profile_id || target))
+    currentProfile.value = found
+      ? { id: found.id, name: found.name, avatar: found.avatar }
+      : null
     error.value = ''
+    activeNav.value = 'chat'
+    contentRoute.value = 'chat'
+    mobileView.value = 'content'
+    await Promise.all([loadSessions(), loadSettings('session')])
   }
 
-  async function init() {
-    await Promise.all([refreshStatus(), loadPersonas()])
+  // ------------------------------------------------------------ 伴侣 / 预设 / 配置
+  async function addProfile(payload) {
+    const res = await api.createProfile(payload)
+    await loadProfiles()
+    showNotice(`已添加伴侣「${res.data.name}」`)
+    return res.data
+  }
+
+  async function saveProfile(id, payload) {
+    const res = await api.updateProfile(id, payload)
+    await Promise.all([loadProfiles(), loadSessions()])
+    showNotice('伴侣档案已保存')
+    return res.data
+  }
+
+  async function removeProfile(id) {
+    if (busy.value) { showNotice('请等待当前回复完成'); return }
+    await api.deleteProfile(id)
+    clearLeaveGuard()
+    await Promise.all([loadProfiles(), loadSessions()])
+    contentRoute.value = 'empty'
+    selectedProfileId.value = ''
     if (sessionId.value) {
-      try {
-        await loadHistory()
-      } catch {
-        // 会话已失效（如清库）：静默新建，保证刷新后永远可用
-        await newSession()
-      }
-    } else {
-      await newSession()
+      try { await loadHistory() } catch { /* 会话可能被清理 */ }
     }
+    showNotice('已删除伴侣，关联会话已转交默认伴侣')
   }
 
-  async function savePersona(pid, prompt) {
-    if (!sessionId.value) return
-    await api.updatePersona(sessionId.value, {
-      persona_id: pid,
-      system_prompt: prompt,
-    })
-    personaId.value = 'custom'
-    systemPrompt.value = prompt
-    showNotice('人设已保存到当前会话')
+  async function addFromPreset(id) {
+    const res = await api.addPresetCompanion(id)
+    await loadProfiles()
+    if (res.data?.already_added) showNotice('这位伴侣已经添加过了')
+    else showNotice(`已添加「${res.data.profile.name}」到通讯录`)
+    return res.data
   }
 
-  async function selectPreset(pid) {
-    if (!sessionId.value) return
-    const res = await api.updatePersona(sessionId.value, { persona_id: pid })
-    personaId.value = res.data.persona_id
-    systemPrompt.value = res.data.system_prompt
-    showNotice('已切换人设')
+  async function saveSettings(payload, scope = 'global') {
+    const body = { scope, ...payload }
+    if (scope === 'session') body.session_id = sessionId.value
+    await api.updateSettings(body)
+    await loadSettings(scope)
+    showNotice(scope === 'global' ? '全局默认配置已保存' : '当前会话配置已保存')
   }
 
+  async function createPreset(payload) {
+    await api.createPreset(payload)
+    await loadPresets()
+    showNotice('已新增自定义性格')
+  }
+
+  async function removePreset(id) {
+    await api.deletePreset(id)
+    await Promise.all([loadPresets(), loadProfiles()])
+    showNotice('已删除自定义性格')
+  }
+
+  async function restorePresets() {
+    await api.resetPresets()
+    await Promise.all([loadPresets(), loadProfiles()])
+    showNotice('已恢复默认性格预设')
+  }
+
+  // ------------------------------------------------------------ 发送（V1.0 逻辑保留）
   async function send(text) {
     const content = (text || '').trim()
     if (!content || busy.value || !sessionId.value) return
     clearError()
 
     messages.value.push({
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content,
-      createdAt: new Date().toISOString(),
-      pending: false,
+      id: `u-${Date.now()}`, role: 'user', content,
+      createdAt: new Date().toISOString(), pending: false,
     })
     const assistant = {
-      id: `a-${Date.now()}`,
-      role: 'assistant',
-      content: '',
-      createdAt: new Date().toISOString(),
-      pending: true,
+      id: `a-${Date.now()}`, role: 'assistant', content: '',
+      createdAt: new Date().toISOString(), pending: true,
     }
     messages.value.push(assistant)
 
@@ -152,10 +335,7 @@ export const useAppStore = defineStore('app', () => {
       await api.chatStream(
         { session_id: sessionId.value, message: content },
         {
-          onToken: (token) => {
-            assistant.content += token
-            assistant.pending = false
-          },
+          onToken: (token) => { assistant.content += token; assistant.pending = false },
           onDone: (data) => {
             if (data.reply) assistant.content = data.reply
             assistant.pending = false
@@ -181,19 +361,46 @@ export const useAppStore = defineStore('app', () => {
       busy.value = false
       streaming.value = false
       controller = null
-      await refreshStatus()
+      await Promise.all([refreshStatus(), loadSessions()])
     }
   }
 
-  function stop() {
-    if (controller) controller.abort()
+  function stop() { if (controller) controller.abort() }
+
+  async function init() {
+    await Promise.all([
+      refreshStatus(), loadPersonas(), loadProfiles(), loadPresets(),
+      loadSessions(), loadSettings('global'),
+    ])
+    if (sessionId.value) {
+      try {
+        await loadHistory()
+        contentRoute.value = 'chat'
+        await loadSettings('session')
+      } catch {
+        // 会话已失效（如清库）：静默新建，保证刷新后永远可用
+        await newSession()
+      }
+    } else {
+      await newSession()
+    }
   }
 
   return {
+    // V1.0
     sessionId, messages, busy, streaming, status, version, model, ollama,
-    turnCount, personas, personaId, systemPrompt, error, notice,
-    voiceEnabled, settingsOpen, canSend,
-    init, refreshStatus, loadPersonas, loadHistory, newSession, savePersona,
-    selectPreset, send, stop, showNotice, clearError,
+    turnCount, personas, personaId, systemPrompt, error, notice, voiceEnabled,
+    canSend, init, refreshStatus, loadPersonas, loadHistory, newSession,
+    send, stop, showNotice, clearError,
+    // V1.1
+    profiles, presets, sessions, nearby, settingsData, activeNav, contentRoute,
+    selectedProfileId, currentProfile, mobileView, unread, searchQuery,
+    defaultProfile, selectedProfile, activeSession,
+    registerLeaveGuard, clearLeaveGuard, canLeave,
+    loadProfiles, loadPresets, loadSessions, loadSettings, loadNearby,
+    switchNav, openChat, selectSession, openProfile, openAdd, openNearby,
+    openSettings, backToList,
+    addProfile, saveProfile, removeProfile, addFromPreset, saveSettings,
+    createPreset, removePreset, restorePresets,
   }
 })

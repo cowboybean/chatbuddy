@@ -39,6 +39,8 @@ class CreateSessionRequest(BaseModel):
     title: str | None = Field(default=None, max_length=100)
     persona_id: str | None = Field(default=None, max_length=50)
     system_prompt: str | None = Field(default=None, max_length=2000)
+    # V1.1（T1.18）：可选绑定伴侣；不传则用默认伴侣
+    profile_id: str | None = Field(default=None, max_length=50)
 
 
 class PersonaUpdateRequest(BaseModel):

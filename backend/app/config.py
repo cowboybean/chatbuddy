@@ -45,7 +45,7 @@ def _path(key: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     APP_NAME: str = "chatbuddy"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.1.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True

@@ -44,4 +44,16 @@ async def get_status(request: Request) -> ApiResponse:
             "turns": request.app.state.turn_counter,
         },
     )
-    return ok(data.model_dump())
+    payload = data.model_dump()
+    # V1.1 扩展：返回当前默认伴侣信息（V1.0 字段全部保留）
+    try:
+        default = await request.app.state.companions.get_default_profile()
+        payload["default_profile"] = {
+            "id": default["id"], "name": default["name"], "avatar": default["avatar"],
+        }
+        profiles = await request.app.state.companions.list_profiles()
+        payload["profile_count"] = len(profiles)
+    except Exception:  # noqa: BLE001 — 状态接口不因档案异常失败
+        payload["default_profile"] = None
+        payload["profile_count"] = 0
+    return ok(payload)

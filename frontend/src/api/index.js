@@ -161,4 +161,80 @@ export async function chatStream(payload, handlers = {}, signal) {
   }
 }
 
+// ---------------------------------------------------------------- V1.1 伴侣体系
+/** GET /api/v1/profiles */
+export function listProfiles() {
+  return http.get('/profiles')
+}
+
+/** POST /api/v1/profiles */
+export function createProfile(payload) {
+  return http.post('/profiles', payload)
+}
+
+/** GET /api/v1/profiles/{id} */
+export function getProfile(id) {
+  return http.get(`/profiles/${encodeURIComponent(id)}`)
+}
+
+/** PUT /api/v1/profiles/{id} */
+export function updateProfile(id, payload) {
+  return http.put(`/profiles/${encodeURIComponent(id)}`, payload)
+}
+
+/** DELETE /api/v1/profiles/{id} */
+export function deleteProfile(id) {
+  return http.delete(`/profiles/${encodeURIComponent(id)}`)
+}
+
+/** GET /api/v1/persona-presets */
+export function listPresets() {
+  return http.get('/persona-presets')
+}
+
+/** POST /api/v1/persona-presets */
+export function createPreset(payload) {
+  return http.post('/persona-presets', payload)
+}
+
+/** PUT /api/v1/persona-presets/{id} */
+export function updatePreset(id, payload) {
+  return http.put(`/persona-presets/${encodeURIComponent(id)}`, payload)
+}
+
+/** DELETE /api/v1/persona-presets/{id} */
+export function deletePreset(id) {
+  return http.delete(`/persona-presets/${encodeURIComponent(id)}`)
+}
+
+/** POST /api/v1/persona-presets/reset */
+export function resetPresets() {
+  return http.post('/persona-presets/reset')
+}
+
+/** GET /api/v1/preset-companions/nearby?count=3 */
+export function fetchNearby(count = 3) {
+  return http.get('/preset-companions/nearby', { params: { count } })
+}
+
+/** POST /api/v1/preset-companions/{id}/add */
+export function addPresetCompanion(id) {
+  return http.post(`/preset-companions/${encodeURIComponent(id)}/add`)
+}
+
+/** GET /api/v1/settings?scope=&session_id= */
+export function getSettings(scope = 'global', sessionId = '') {
+  return http.get('/settings', { params: { scope, session_id: sessionId } })
+}
+
+/** PUT /api/v1/settings */
+export function updateSettings(payload) {
+  return http.put('/settings', payload)
+}
+
+/** GET /api/v1/sessions —— 三栏会话列表 */
+export function listSessions() {
+  return http.get('/sessions')
+}
+
 export default http

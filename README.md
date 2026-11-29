@@ -1,12 +1,12 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
 > 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
-> 当前版本：**V1.0 核心对话阶段（M1）** · `v1.0.0`
+> 当前版本：**V1.1 微信 PC 风格界面与多伴侣通讯录体系（M1.1）** · `v1.1.0`
 
-本地运行的 AI 伴侣 H5 应用：Ollama 提供 7B 中文对话，FastAPI + SQLite 持久化，Vue 3 聊天界面，8000 单端口托管，支持局域网访问。
+本地运行的 AI 伴侣 H5 应用：Ollama 提供 7B 中文对话，FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置。
 
-> 规格依据：《开发计划》第 3、4 章、规格书 V1.2（决策基线版）。
-> 《开发计划》原文与规格书 V1.1 未在项目云盘/资料库中检索到，按任务描述与 V1.2 决策基线落地。
+> 规格依据（唯一事实源）：IMA 知识库「本地伴侣项目」（`ima_kb_zGryDSgE`）。
+> 本地规格说明书、旧版验收报告与版本计划均已归档弃用，不再作为开发依据；冲突时一律以知识库为准。
 
 ---
 
@@ -28,10 +28,11 @@ chatbuddy/
 │   ├── app/
 │   │   ├── llm/            # Ollama 客户端（流式/非流式/超时/预加载）、显存基线
 │   │   ├── session/        # 会话管理、人设、4K 上下文裁剪
-│   │   ├── api/v1/         # status / chat / session / persona 接口
+│   │   ├── profile/        # V1.1 伴侣档案 / 预设 / 预置库 / 两层配置 / 迁移
+│   │   ├── api/v1/         # status / chat / companions（V1.1 新增）接口
 │   │   ├── config.py / state.py / schemas.py / database.py / main.py
 │   │   └── utils/
-│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py
+│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py
 │   ├── static/             # Vite 构建产物（8000 静态托管）
 │   ├── data/               # SQLite（WAL）
 │   ├── logs/               # app.log、vram_baseline.jsonl

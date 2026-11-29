@@ -1,0 +1,141 @@
+{
+  "base": "http://127.0.0.1:8000/api/v1",
+  "timestamp": "2026-11-29 11:03:54",
+  "results": [
+    {
+      "item": "GET /status 返回默认伴侣信息（V1.1 扩展）",
+      "pass": true,
+      "detail": "version=1.1.0 default=小伴"
+    },
+    {
+      "item": "V1.0 旧库迁移出默认伴侣（DoD ⑧）",
+      "pass": true,
+      "detail": "count=2"
+    },
+    {
+      "item": "内置性格预设 8 个且保留 V1.0 四个 id",
+      "pass": true,
+      "detail": "count=8 builtin=8"
+    },
+    {
+      "item": "V1.0 GET /personas 由表驱动且兼容",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "item": "附近的人每次随机 3 个且同批不重复（DoD ⑤ / D3）",
+      "pass": true,
+      "detail": "ids=['pc_14', 'pc_04', 'pc_15']"
+    },
+    {
+      "item": "附近的人二次请求仍返回 3 个",
+      "pass": true,
+      "detail": "ids=['pc_15', 'pc_11', 'pc_08']"
+    },
+    {
+      "item": "一键添加预置伴侣（source=preset / preset_id）",
+      "pass": true,
+      "detail": "id=prof_fddad5f1e8a64ee3a7735ff8 name=纪南"
+    },
+    {
+      "item": "重复添加同一预置伴侣幂等去重",
+      "pass": true,
+      "detail": "already_added=True"
+    },
+    {
+      "item": "POST /profiles 全字段创建（DoD ④ / D4）",
+      "pass": true,
+      "detail": "id=prof_b74b90c3a0764f44b037e5a1 relations=['朋友', '同学']"
+    },
+    {
+      "item": "档案编译进 system_prompt（D4）",
+      "pass": true,
+      "detail": "prompt_len=232"
+    },
+    {
+      "item": "梦境字段 impression 已预留（DoD ⑨）",
+      "pass": true,
+      "detail": "impression=喜欢把话说清楚"
+    },
+    {
+      "item": "POST /session/create 绑定 profile_id（DoD ⑦）",
+      "pass": true,
+      "detail": "session=sess_2d1d822e9b134e8089cbf933 profile={'id': 'prof_b74b90c3a0764f44b037e5a1', 'name': '阿澈', 'avatar': '🌊'}"
+    },
+    {
+      "item": "全局默认配置读写生效（DoD ⑦）",
+      "pass": true,
+      "detail": "effective={'context_rounds': 20, 'max_chars': 12000, 'temperature': 0.7, 'top_p': 0.9, 'max_tokens': 512, 'stream_enabled': True, 'profile_id': None}"
+    },
+    {
+      "item": "会话覆盖优先于全局默认（DoD ⑦ / F）",
+      "pass": true,
+      "detail": "effective={'context_rounds': 8, 'max_chars': 12000, 'temperature': 0.3, 'top_p': 0.9, 'max_tokens': 512, 'stream_enabled': True, 'profile_id': None}"
+    },
+    {
+      "item": "对话参数透传后 SSE 主路径仍正常（Q1 / D6）",
+      "pass": true,
+      "detail": "context={'used_turns': 0, 'estimated_chars': 244, 'estimated_tokens': 153, 'truncated': False, 'max_turns': 8, 'max_chars': 12000, 'num_ctx': 4096, 'history_count': 0}"
+    },
+    {
+      "item": "对话后 impression 不被自动改写（DoD ⑨ 边界）",
+      "pass": true,
+      "detail": "impression=喜欢把话说清楚"
+    },
+    {
+      "item": "PUT /profiles 全字段可编辑且重启前可查（DoD ⑥）",
+      "pass": true,
+      "detail": "alias=澈澈 affinity=88"
+    },
+    {
+      "item": "档案编辑即时同步到绑定会话（D4 多轮一致）",
+      "pass": true,
+      "detail": "prompt_tail=8/100（仅影响语气亲疏，不要主动提起数值）。\n请始终保持以上身份与设定贯穿整段对话，不主动声明自己是 AI 或模型。"
+    },
+    {
+      "item": "GET /sessions 三栏会话列表含伴侣信息",
+      "pass": true,
+      "detail": "count=6"
+    },
+    {
+      "item": "性格预设新增与编辑",
+      "pass": true,
+      "detail": "id=pp_3879ed29e0a441449426cc3b"
+    },
+    {
+      "item": "自定义预设可删除",
+      "pass": true,
+      "detail": "code=0"
+    },
+    {
+      "item": "内置预设禁止删除",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "恢复默认预设",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "item": "默认伴侣不可删除",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "删除伴侣后关联会话改挂默认伴侣",
+      "pass": true,
+      "detail": "profile_id=prof_000000000000000000000000"
+    },
+    {
+      "item": "V1.0 /chat 兜底与统一错误码保持（D6）",
+      "pass": true,
+      "detail": "chat=0 invalid=1002"
+    }
+  ],
+  "passed": 26,
+  "total": 26,
+  "all_pass": true,
+  "sample_profile_id": "prof_fddad5f1e8a64ee3a7735ff8",
+  "sample_session_id": "sess_2d1d822e9b134e8089cbf933"
+}

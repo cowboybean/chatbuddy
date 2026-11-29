@@ -32,8 +32,8 @@ from app.schemas import (
     fail,
     ok,
 )
+from app.profile.service import CompanionService
 from app.session.manager import SessionManager, estimate_tokens
-from app.session.personas import list_personas
 from app.state import TaskLock, TaskType
 from app.utils.exceptions import BadRequestError, LockBusyError, UpstreamError
 
@@ -54,6 +54,22 @@ def _lock(request: Request) -> TaskLock:
 
 def _baseline(request: Request) -> VramBaseline:
     return request.app.state.vram_baseline
+
+
+def _svc(request: Request) -> CompanionService:
+    return request.app.state.companions
+
+
+def _options(cfg: dict[str, Any]) -> dict[str, Any]:
+    """两层配置 -> Ollama options；未配置的项不传，保证 V1.0 默认路径不变。"""
+    result: dict[str, Any] = {}
+    if cfg.get("temperature") is not None:
+        result["temperature"] = float(cfg["temperature"])
+    if cfg.get("top_p") is not None:
+        result["top_p"] = float(cfg["top_p"])
+    if cfg.get("max_tokens") is not None:
+        result["num_predict"] = int(cfg["max_tokens"])
+    return result
 
 
 def _next_turn(request: Request) -> int:
@@ -98,6 +114,7 @@ async def create_session(payload: CreateSessionRequest, request: Request) -> Api
         title=payload.title,
         persona_id=payload.persona_id,
         system_prompt=payload.system_prompt,
+        profile_id=payload.profile_id,
     )
     return ok(data)
 
@@ -111,11 +128,20 @@ async def get_history(session_id: str, request: Request, limit: int = 200) -> Ap
     mgr = _mgr(request)
     session = await mgr.get_session(session_id)
     messages = await mgr.get_history(session_id, limit)
+    profile = None
+    if session.get("profile_id"):
+        try:
+            found = await _svc(request).get_profile(session["profile_id"])
+            profile = {"id": found["id"], "name": found["name"], "avatar": found["avatar"]}
+        except Exception:  # noqa: BLE001 — 档案缺失不阻断历史回填
+            profile = None
     data = {
         "session_id": session_id,
         "title": session["title"],
         "persona_id": session["persona_id"],
         "system_prompt": session["system_prompt"],
+        "profile_id": session.get("profile_id"),
+        "profile": profile,
         "messages": messages,
         "context": {
             "max_turns": settings.CONTEXT_MAX_TURNS,
@@ -128,10 +154,10 @@ async def get_history(session_id: str, request: Request, limit: int = 200) -> Ap
     return ok(data)
 
 
-@router.get("/personas", response_model=ApiResponse, summary="预设人设列表（Q6）")
-async def get_personas() -> ApiResponse:
+@router.get("/personas", response_model=ApiResponse, summary="预设人设列表（Q6，V1.1 由表驱动）")
+async def get_personas(request: Request) -> ApiResponse:
     return ok({
-        "personas": list_personas(),
+        "personas": await _svc(request).personas_compat(),
         "default_persona_id": settings.DEFAULT_PERSONA_ID,
     })
 
@@ -161,7 +187,12 @@ async def chat(payload: ChatRequest, request: Request) -> ApiResponse:
     session_id = payload.session_id
     await mgr.get_session(session_id)
     message = _validate_message(payload.message)
-    context = await mgr.build_context(session_id, message)
+    cfg = await _svc(request).resolve(session_id)
+    context = await mgr.build_context(
+        session_id, message,
+        max_turns=cfg["context_rounds"], max_chars=cfg["max_chars"],
+    )
+    options = _options(cfg)
 
     _acquire_lock(lock)
     turn = _next_turn(request)
@@ -171,7 +202,7 @@ async def chat(payload: ChatRequest, request: Request) -> ApiResponse:
     await baseline.begin(turn)
     try:
         result = await asyncio.wait_for(
-            llm.chat(context.messages),
+            llm.chat(context.messages, options=options),
             timeout=settings.OLLAMA_READ_TIMEOUT + 5,
         )
         reply = result.content
@@ -214,7 +245,12 @@ async def chat_stream(payload: ChatRequest, request: Request):
     session_id = payload.session_id
     await mgr.get_session(session_id)
     message = _validate_message(payload.message)
-    context = await mgr.build_context(session_id, message)
+    cfg = await _svc(request).resolve(session_id)
+    context = await mgr.build_context(
+        session_id, message,
+        max_turns=cfg["context_rounds"], max_chars=cfg["max_chars"],
+    )
+    options = _options(cfg)
 
     task_id = _acquire_lock(lock)
     turn = _next_turn(request)
@@ -234,7 +270,9 @@ async def chat_stream(payload: ChatRequest, request: Request):
                 "model": settings.OLLAMA_MODEL,
                 "context": context.as_dict(),
             })
-            async for chunk in llm.chat_stream(context.messages, cancel_event=cancel_event):
+            async for chunk in llm.chat_stream(
+                context.messages, cancel_event=cancel_event, options=options
+            ):
                 if chunk.text:
                     parts.append(chunk.text)
                     if first_token_ms is None:
