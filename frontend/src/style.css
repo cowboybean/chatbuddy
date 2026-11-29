@@ -219,20 +219,6 @@ button:disabled { cursor: not-allowed; }
   font-size: 11px; color: #a0a0a0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.native-toggle {
-  width: 100%; display: flex; align-items: center; gap: 6px;
-  padding: 10px 14px; border: none; border-top: 1px solid #ededed;
-  background: transparent; color: #a0a0a0; font-size: 12px; text-align: left; margin-top: 8px;
-}
-.native-toggle .rotated { transform: rotate(-90deg); }
-.native-group { padding: 0 14px 10px; }
-.native-row {
-  display: flex; align-items: center; gap: 8px; padding: 7px 0;
-  font-size: 12px; color: #8a8a8a;
-}
-.native-icon { color: #b0b0b0; display: flex; }
-.native-tag { margin-left: auto; font-size: 10px; color: #bbb; }
-
 /* ------------------------------------------------------------ 空态 */
 .wx-empty {
   margin: auto; text-align: center; color: #a6a6a6; padding: 20px;
@@ -649,7 +635,6 @@ button:disabled { cursor: not-allowed; }
   color: var(--text); font-size: 13px; text-align: left;
 }
 .rail-more-menu button:hover { background: #f2f3f5; }
-.rail-more-note { margin: 6px 8px 2px; font-size: 11px; color: #b0b0b0; line-height: 1.6; }
 
 /* 发现页左分栏（对应聊天页会话列表位置） */
 .wx-app.discover .wx-list { background: #f7f8fa; }

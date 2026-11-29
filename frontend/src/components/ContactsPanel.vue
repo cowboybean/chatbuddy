@@ -1,12 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 import Avatar from './Avatar.vue'
 
-/** 中间栏 · 微信式通讯录（C 模块）：新的朋友 / 附近的人 / 联系人 + 原生分组只读占位。 */
+/** 中间栏 · 微信式通讯录（C 模块）：新的朋友 / 附近的人 / 联系人。 */
 const store = useAppStore()
-const nativeOpen = ref(false)
 
 const filtered = computed(() => {
   const keyword = (store.searchQuery || '').trim().toLowerCase()
@@ -52,7 +51,7 @@ async function startChat(profileId) {
       <div class="contact-group">
         <button class="contact-entry" @click="store.openAdd()">
           <span class="entry-icon orange"><Icon name="plus" :size="19" /></span>
-          <span class="entry-text"><b>新的朋友 / 添加伴侣</b><small>手动创建一位伴侣档案</small></span>
+          <span class="entry-text"><b>新的朋友</b><small>手动创建一位伴侣档案</small></span>
           <Icon name="back" :size="14" class="entry-arrow" />
         </button>
         <button class="contact-entry" @click="store.openNearby()">
@@ -89,18 +88,6 @@ async function startChat(profileId) {
         <span v-if="!store.searchQuery">点击右上角 + 添加第一位伴侣</span>
       </div>
 
-      <!-- 微信原生分组：只读占位 -->
-      <button class="native-toggle" @click="nativeOpen = !nativeOpen">
-        <Icon name="back" :size="13" :class="{ rotated: nativeOpen }" />
-        微信原生分组（只读占位）
-      </button>
-      <div v-if="nativeOpen" class="native-group">
-        <div v-for="label in ['群聊', '公众号 / 服务号', '企业微信联系人', '我的企业']" :key="label" class="native-row">
-          <span class="native-icon"><Icon name="folder" :size="16" /></span>
-          <span>{{ label }}</span>
-          <span class="native-tag">暂不开放</span>
-        </div>
-      </div>
     </div>
 
     <div class="wx-list-foot">

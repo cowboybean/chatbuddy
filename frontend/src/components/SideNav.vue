@@ -76,7 +76,6 @@ function openPlaceholder(label) {
           <div class="rail-more-title">更多</div>
           <button @click="openSettingsFromMenu()"><Icon name="settings" :size="16" /> 设置</button>
           <button @click="openPlaceholder('相册')"><Icon name="folder" :size="16" /> 相册</button>
-          <p class="rail-more-note">微信原生能力暂不开放，仅作占位</p>
         </div>
       </div>
     </div>
