@@ -1,0 +1,100 @@
+{
+  "base": "http://127.0.0.1:8010/api/v1",
+  "timestamp": "2026-11-29 13:21:39",
+  "results": [
+    {
+      "item": "GET /status 版本 1.2.0 且含 user 简要信息（DoD ③ / D7）",
+      "pass": true,
+      "detail": "version=1.2.0 user={'name': '阿牛', 'avatar': '🐻', 'nickname': '小牛'}"
+    },
+    {
+      "item": "GET /user/profile 六字段齐全且 age 自动推导（D7）",
+      "pass": true,
+      "detail": "name=阿牛 gender=男 age=30"
+    },
+    {
+      "item": "用户生日格式 / 未来日期 / 空名称 / 空字段均返回 1002",
+      "pass": true,
+      "detail": "format=1002 future=1002 name=1002 empty=1002"
+    },
+    {
+      "item": "PUT /user/profile 六字段保存并回读（DoD ④）",
+      "pass": true,
+      "detail": "name=阿牛 age=30"
+    },
+    {
+      "item": "保存后 /status.user 即时反映用户头像与昵称",
+      "pass": true,
+      "detail": "user={'name': '阿牛', 'avatar': '🐻', 'nickname': '小牛'}"
+    },
+    {
+      "item": "用户昵称编译进伴侣 system_prompt（D7 / DoD ⑤）",
+      "pass": true,
+      "detail": "prompt_len=175"
+    },
+    {
+      "item": "伴侣档案不再返回 my_nickname 且含 birthday / age（D7 / D8）",
+      "pass": true,
+      "detail": "birthday=1990-03-15 age=36"
+    },
+    {
+      "item": "昵称为空时 system_prompt 不写入昵称句（D7）",
+      "pass": true,
+      "detail": "has_call_me=True"
+    },
+    {
+      "item": "PUT /profiles 的 my_nickname 被忽略（列弃用，不读不写不编译）",
+      "pass": true,
+      "detail": "only_field=1002 with_other=0"
+    },
+    {
+      "item": "POST /profiles 带 birthday 且自动推导 age（D8 / DoD ⑤）",
+      "pass": true,
+      "detail": "id=prof_b6f01f97dd8c47258079602d birthday=2000-05-20 age=26"
+    },
+    {
+      "item": "同伴侣重复发起返回同一会话且 reused=true（DoD ② / D9）",
+      "pass": true,
+      "detail": "first=sess_9037f6c002df41a68032961a reused=True"
+    },
+    {
+      "item": "不传 profile_id 按默认伴侣同样幂等（D9）",
+      "pass": true,
+      "detail": "profile=prof_000000000000000000000000 reused=True"
+    },
+    {
+      "item": "会话列表每伴侣恒 1 条（DoD ②）",
+      "pass": true,
+      "detail": "sessions=3 counts={'prof_b6f01f97dd8c47258079602d': 1, 'prof_000000000000000000000000': 1, 'prof_1fb76d3bc72348d68f547093': 1}"
+    },
+    {
+      "item": "伴侣生日非法格式 / 未来日期返回 1002，清空后 age=null（D8）",
+      "pass": true,
+      "detail": "bad=1002 future=1002 age=None"
+    },
+    {
+      "item": "V1.0 显式 persona 路径复用默认伴侣会话并应用人设（D9 / 只增不改）",
+      "pass": true,
+      "detail": "persona=witty reused=True"
+    },
+    {
+      "item": "删除伴侣后会话并入默认伴侣会话且每伴侣仍恒 1 条（D9 收敛口径）",
+      "pass": true,
+      "detail": "merged_into=sess_7308e80b55544bd297d13cec moved=2"
+    },
+    {
+      "item": "并入后消息不丢且原会话不再存在（D2 消息不删除）",
+      "pass": true,
+      "detail": "before=58 after=60 old_code=1004"
+    },
+    {
+      "item": "并入后历史 user/assistant 仍成对",
+      "pass": true,
+      "detail": "messages=60"
+    }
+  ],
+  "passed": 18,
+  "total": 18,
+  "all_pass": true,
+  "sample_profile_id": "prof_000000000000000000000000"
+}

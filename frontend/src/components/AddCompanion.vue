@@ -2,16 +2,20 @@
 import { computed, ref } from 'vue'
 import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
+import { todayStr } from '../shared'
 
 /** 右侧内容区 · 添加伴侣表单（E 模块 / T1.24）：基础信息 + 初始人物性格。 */
 const store = useAppStore()
 const RELATIONS = ['情侣', '朋友', '同学', '同事', '邻居', '其他']
 const GENDERS = ['女', '男', '保密']
 const AVATARS = ['🙂', '🌿', '🌸', '🌙', '🍃', '✨', '🍊', '☕', '🧸', '🌊', '📖', '🎧', '🕊️', '🥂', '🐻', '🍡']
+// V1.2：生日不得晚于今天（后端同样校验）
+const maxBirthday = todayStr()
 
+// V1.2：my_nickname 已迁至用户档案，添加表单改为「生日」
 const form = ref({
   name: '', alias: '', avatar: '🙂', tagline: '', call_me: '',
-  my_nickname: '', relations: ['朋友'], impression: '', affinity: 50,
+  birthday: '', relations: ['朋友'], impression: '', affinity: 50,
   gender: '保密', personality_id: 'default', source: 'manual',
 })
 const submitting = ref(false)
@@ -85,8 +89,8 @@ function cancel() { store.switchNav('contacts'); store.contentRoute = 'empty' }
             <input v-model="form.call_me" type="text" maxlength="30" placeholder="例如：阿牛" />
           </label>
           <label class="form-field">
-            <span>我的昵称</span>
-            <input v-model="form.my_nickname" type="text" maxlength="30" placeholder="可选" />
+            <span>生日 <small>可选，出生年月日</small></span>
+            <input v-model="form.birthday" type="date" :max="maxBirthday" />
           </label>
           <label class="form-field">
             <span>性别</span>

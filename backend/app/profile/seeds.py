@@ -122,6 +122,17 @@ RELATION_OPTIONS = ["情侣", "朋友", "同学", "同事", "邻居", "其他"]
 # V1.1.1 性别枚举（D4 字段补充）：默认「保密」，仅非保密值写入 system_prompt
 GENDER_OPTIONS = ["女", "男", "保密"]
 
+# ---------------------------------------------------------------- 默认用户档案（V1.2 / D7）
+# user_profile 全局单行，首次启动创建；昵称由 profiles.my_nickname 一次性迁入
+DEFAULT_USER_PROFILE = {
+    "name": "我",
+    "nickname": "",
+    "gender": "保密",
+    "avatar": "🙂",
+    "birthday": "",
+    "signature": "",
+}
+
 # ---------------------------------------------------------------- 默认伴侣（V1.0 迁移）
 DEFAULT_PROFILE = {
     "name": "小伴",

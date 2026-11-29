@@ -42,6 +42,9 @@ export const useAppStore = defineStore('app', () => {
   const searchQuery = ref('')
   let leaveGuard = null // 详情面板「未保存离开」守卫
 
+  // ------------------------------------------------------------ V1.2 状态
+  const userProfile = ref(null) // 用户档案 { name, nickname, gender, avatar, birthday, age, signature }
+
   let controller = null
   let noticeTimer = null
 
@@ -146,6 +149,22 @@ export const useAppStore = defineStore('app', () => {
     currentProfile.value = data.profile || null
   }
 
+  // ------------------------------------------------------------ V1.2 用户档案
+  async function loadUserProfile() {
+    try {
+      const res = await api.getUserProfile()
+      userProfile.value = res.data || null
+    } catch { userProfile.value = null }
+  }
+
+  async function saveUserProfile(payload) {
+    const res = await api.updateUserProfile(payload)
+    userProfile.value = res.data || null
+    // 昵称变更会重编译全部会话的 system_prompt：刷新当前会话与列表
+    await Promise.all([loadSessions(), sessionId.value ? loadHistory().catch(() => {}) : null])
+    return res.data
+  }
+
   // ------------------------------------------------------------ 导航与路由
   async function switchNav(nav) {
     if (!(await canLeave())) return
@@ -225,20 +244,25 @@ export const useAppStore = defineStore('app', () => {
   function backToList() { mobileView.value = 'list' }
 
   // ------------------------------------------------------------ 会话
+  /**
+   * 发起 / 打开某伴侣的会话。V1.2 起同一伴侣只有一个会话：后端幂等返回现有会话，
+   * 返回 { reused, session_id }；被守卫拦截或忙碌时返回 null，调用方不再弹「已新建」。
+   */
   async function newSession(profileId = '') {
     if (busy.value) {
       showNotice('请等待当前回复完成')
-      return
+      return null
     }
-    if (!(await canLeave())) return
+    if (!(await canLeave())) return null
     clearLeaveGuard()
     const target = profileId || defaultProfile.value?.id || ''
     const res = await api.createSession({ profile_id: target || undefined })
-    setSession(res.data.session_id)
-    messages.value = []
-    personaId.value = res.data.persona_id || 'default'
-    systemPrompt.value = res.data.system_prompt || ''
-    const found = profiles.value.find((p) => p.id === (res.data.profile_id || target))
+    const data = res.data || {}
+    const reused = Boolean(data.reused)
+    setSession(data.session_id)
+    personaId.value = data.persona_id || 'default'
+    systemPrompt.value = data.system_prompt || ''
+    const found = profiles.value.find((p) => p.id === (data.profile_id || target))
     currentProfile.value = found
       ? { id: found.id, name: found.name, avatar: found.avatar }
       : null
@@ -246,7 +270,14 @@ export const useAppStore = defineStore('app', () => {
     activeNav.value = 'chat'
     contentRoute.value = 'chat'
     mobileView.value = 'content'
+    if (reused) {
+      // 现有会话：回填历史，而不是清空
+      await loadHistory()
+    } else {
+      messages.value = []
+    }
     await Promise.all([loadSessions(), loadSettings('session')])
+    return { reused, sessionId: data.session_id }
   }
 
   // ------------------------------------------------------------ 伴侣 / 预设 / 配置
@@ -266,15 +297,20 @@ export const useAppStore = defineStore('app', () => {
 
   async function removeProfile(id) {
     if (busy.value) { showNotice('请等待当前回复完成'); return }
-    await api.deleteProfile(id)
+    const res = await api.deleteProfile(id)
     clearLeaveGuard()
     await Promise.all([loadProfiles(), loadSessions()])
     contentRoute.value = 'empty'
     selectedProfileId.value = ''
-    if (sessionId.value) {
+    // V1.2：被删伴侣的会话已并入默认伴侣会话（merged_into）；若当前正停在被删会话，切到承接会话
+    const mergedInto = res.data?.merged_into || ''
+    const currentStillExists = sessions.value.some((s) => s.id === sessionId.value)
+    if (mergedInto && !currentStillExists) {
+      await selectSession(mergedInto)
+    } else if (sessionId.value) {
       try { await loadHistory() } catch { /* 会话可能被清理 */ }
     }
-    showNotice('已删除伴侣，关联会话已转交默认伴侣')
+    showNotice('已删除伴侣，关联会话已转交默认伴侣（消息保留）')
   }
 
   async function addFromPreset(id) {
@@ -370,7 +406,7 @@ export const useAppStore = defineStore('app', () => {
   async function init() {
     await Promise.all([
       refreshStatus(), loadPersonas(), loadProfiles(), loadPresets(),
-      loadSessions(), loadSettings('global'),
+      loadSessions(), loadSettings('global'), loadUserProfile(),
     ])
     if (sessionId.value) {
       try {
@@ -402,5 +438,7 @@ export const useAppStore = defineStore('app', () => {
     openSettings, backToList,
     addProfile, saveProfile, removeProfile, addFromPreset, saveSettings,
     createPreset, removePreset, restorePresets,
+    // V1.2
+    userProfile, loadUserProfile, saveUserProfile,
   }
 })

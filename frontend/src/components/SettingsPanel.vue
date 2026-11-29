@@ -1,9 +1,14 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
+import Avatar from './Avatar.vue'
+import { AVATARS, GENDERS, calcAge, todayStr } from '../shared'
 
-/** 右侧内容区 · 设置：两层对话参数 + 性格预设管理 + 服务状态。 */
+/**
+ * 右侧内容区 · 设置：V1.2 顶部「用户基本信息」区（D10）+ 两层对话参数 + 性格预设管理 + 服务状态。
+ * 左上角用户头像点击进入此页。
+ */
 const store = useAppStore()
 const scope = ref('global')
 const fields = ref({
@@ -13,6 +18,47 @@ const fields = ref({
 const saving = ref(false)
 const newPreset = ref({ name: '', description: '', system_prompt: '' })
 const showPresetForm = ref(false)
+
+// ------------------------------------------------------------ V1.2 用户基本信息
+const GENDER_OPTIONS_USER = GENDERS
+const blankUser = () => ({
+  name: '我', nickname: '', gender: '保密', avatar: '🙂', birthday: '', signature: '',
+})
+const userForm = ref(blankUser())
+const userOriginal = ref(JSON.stringify(blankUser()))
+const userSaving = ref(false)
+const userDirty = computed(() => JSON.stringify(userForm.value) !== userOriginal.value)
+const userAge = computed(() => calcAge(userForm.value.birthday))
+const maxBirthday = todayStr()
+
+function fillUser() {
+  const u = store.userProfile || {}
+  userForm.value = {
+    name: u.name || '我', nickname: u.nickname || '', gender: u.gender || '保密',
+    avatar: u.avatar || '🙂', birthday: u.birthday || '', signature: u.signature || '',
+  }
+  userOriginal.value = JSON.stringify(userForm.value)
+}
+
+async function saveUser() {
+  const name = (userForm.value.name || '').trim()
+  if (!name) { store.showNotice('名称不能为空'); return }
+  userSaving.value = true
+  try {
+    await store.saveUserProfile({ ...userForm.value, name })
+    fillUser()
+    store.showNotice('用户基本信息已保存')
+  } catch (err) {
+    store.showNotice(err.message || '保存失败')
+  } finally {
+    userSaving.value = false
+  }
+}
+
+function revertUser() {
+  userForm.value = JSON.parse(userOriginal.value)
+  store.showNotice('已撤销未保存的修改')
+}
 
 function fill() {
   const effective = store.settingsData?.effective || {}
@@ -87,8 +133,10 @@ async function restore() {
 
 function goChat() { store.openChat() }
 
+// 用户档案在别处（如左上角头像）更新时同步回填
+watch(() => store.userProfile, fillUser, { deep: true })
 watch(() => store.settingsData, fill, { deep: true })
-onMounted(async () => { await store.loadSettings('global'); fill() })
+onMounted(async () => { await store.loadSettings('global'); fill(); fillUser() })
 </script>
 
 <template>
@@ -101,11 +149,75 @@ onMounted(async () => { await store.loadSettings('global'); fill() })
     </header>
 
     <div class="wx-form-scroll settings-scroll">
+      <!-- V1.2：用户基本信息 -->
+      <section class="detail-section">
+        <h4>用户基本信息 <small>仅保存在本机；昵称会被伴侣写进对话设定</small></h4>
+        <div class="user-hero">
+          <Avatar :text="userForm.avatar" :size="56" round />
+          <div class="hero-text">
+            <h3>{{ userForm.nickname || userForm.name }}</h3>
+            <p>{{ userForm.signature || '还没有个性签名' }}</p>
+            <div class="hero-tags">
+              <span class="tag-soft">{{ userForm.gender }}</span>
+              <span v-if="userAge !== null" class="tag-soft">{{ userAge }} 岁</span>
+              <span v-if="userDirty" class="tag-soft dirty">未保存</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="form-field">
+            <span>名称 <b>*</b></span>
+            <input v-model="userForm.name" type="text" maxlength="30" placeholder="例如：阿牛" />
+          </label>
+          <label class="form-field">
+            <span>昵称 <small>伴侣对你的称呼，写入对话设定</small></span>
+            <input v-model="userForm.nickname" type="text" maxlength="30" placeholder="在 TA 这里的昵称" />
+          </label>
+          <label class="form-field">
+            <span>性别</span>
+            <select v-model="userForm.gender">
+              <option v-for="g in GENDER_OPTIONS_USER" :key="g" :value="g">{{ g }}</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>生日 <small>出生年月日</small></span>
+            <div class="birthday-row">
+              <input v-model="userForm.birthday" type="date" :max="maxBirthday" />
+              <span class="age-badge" :class="{ empty: userAge === null }">{{ userAge === null ? '年龄未知' : `${userAge} 岁` }}</span>
+            </div>
+          </label>
+          <label class="form-field wide">
+            <span>个性签名</span>
+            <input v-model="userForm.signature" type="text" maxlength="100" placeholder="一句话介绍自己" />
+          </label>
+        </div>
+
+        <div class="user-avatar-block">
+          <span class="field-label">头像</span>
+          <div class="avatar-picker">
+            <button
+              v-for="item in AVATARS" :key="item"
+              :class="{ active: userForm.avatar === item }"
+              @click="userForm.avatar = item"
+            >{{ item }}</button>
+          </div>
+        </div>
+
+        <div class="settings-actions">
+          <button class="btn-ghost" :disabled="!userDirty" @click="revertUser">撤销</button>
+          <div class="foot-spacer"></div>
+          <button class="btn-primary" :disabled="userSaving || !userDirty" @click="saveUser">
+            {{ userSaving ? '保存中…' : '保存用户信息' }}
+          </button>
+        </div>
+      </section>
+
       <!-- 服务状态 -->
       <section class="detail-section">
         <h4>服务状态</h4>
         <div class="readonly-grid">
-          <div><span>产品版本</span><b>v{{ store.version || '1.1.0' }}</b></div>
+          <div><span>产品版本</span><b>v{{ store.version || '1.2.0' }}</b></div>
           <div><span>推理模型</span><b>{{ store.model || '—' }}</b></div>
           <div><span>Ollama</span><b>{{ store.ollama === 'ready' ? '模型就绪' : store.ollama }}</b></div>
           <div><span>任务锁</span><b>{{ store.status }}</b></div>
@@ -199,8 +311,8 @@ onMounted(async () => { await store.loadSettings('global'); fill() })
       <section class="detail-section">
         <h4>范围说明</h4>
         <p class="field-hint">
-          本版本（V1.1）只做界面重构与多伴侣档案体系：不实现「梦境」自动生成、生图（V2.0）、语音合成（V3.0）、账号与云同步。
-          全部数据保存在本机 SQLite，不上传云端。
+          本版本（V1.2）新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一；
+          不实现「梦境」自动生成、生图（V2.0）、语音合成（V3.0）、账号与云同步。全部数据保存在本机 SQLite，不上传云端。
         </p>
       </section>
     </div>

@@ -511,6 +511,34 @@ button:disabled { cursor: not-allowed; }
 .nearby-foot { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #a0a0a0; margin: 6px 0 0; }
 
 .settings-scroll { background: #fff; }
+
+/* ------------------------------------------------------------ V1.2 用户档案 / 生日 */
+.rail-avatar { position: relative; border-radius: 50%; }
+.rail-avatar.active::after {
+  content: ''; position: absolute; inset: -3px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35);
+}
+.birthday-row { display: flex; align-items: center; gap: 8px; }
+.birthday-row input { flex: 1; min-width: 0; }
+.age-badge {
+  flex-shrink: 0; padding: 3px 9px; border-radius: 999px;
+  font-size: 12px; color: var(--wx-green-dark); background: #eaf8f0;
+  white-space: nowrap;
+}
+.age-badge.empty { color: #9a9a9a; background: #f0f1f3; }
+.form-field > span small { font-weight: 400; color: #a0a0a0; margin-left: 4px; }
+.user-hero {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; margin-bottom: 16px;
+  background: #f7f9f8; border: 1px solid #e9eeeb; border-radius: 10px;
+}
+.user-hero .hero-text { min-width: 0; }
+.user-hero h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+.user-hero p { margin: 0 0 8px; font-size: 12px; color: #7a828c; overflow-wrap: anywhere; }
+.tag-soft.dirty { color: #b7791f; background: #fdf3d8; }
+.user-avatar-block { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.field-label { font-size: 12px; color: #6b7280; }
+.create-menu-title small { color: #b0b0b0; margin-left: 4px; }
 .scope-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
 .scope-tabs button {
   padding: 7px 14px; border: 1px solid var(--border); border-radius: 6px;

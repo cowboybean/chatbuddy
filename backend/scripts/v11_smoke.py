@@ -12,6 +12,8 @@
 - 梦境字段（impression）只预留不自动产出
 - V1.1.1 性别字段：枚举、预置带出、system_prompt 锚点、保密不写入、重启持久化
 - V1.0 接口兼容（/personas 由表驱动、/chat 兜底、统一错误码）
+- V1.2 修订（T1.33）：版本断言通用化为 >= 1.1.1；伴侣档案不再提交 my_nickname；
+  删除伴侣后会话并入默认伴侣的现有会话（消息保留、每伴侣恒 1 条）
 界面相关条目（三栏 / 移动端 / 空态 / 重启不丢）由前端构建 + 人工验收补充。
 """
 from __future__ import annotations
@@ -87,9 +89,13 @@ async def run(base: str, out: str) -> int:
     async with httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(30.0, read=180.0)) as client:
         # 1. status 扩展默认伴侣信息
         status = (await client.get("/status")).json().get("data", {})
+        # V1.2：断言通用化为「版本 >= 1.1.1」，避免版本推进造成「零回退」误报
+        version_ok = tuple(
+            int(part) for part in str(status.get("version", "0")).split(".")[:3]
+        ) >= (1, 1, 1)
         rec.check(
             "GET /status 返回默认伴侣信息（V1.1 扩展）",
-            bool(status.get("default_profile", {}).get("id")) and status.get("version") == "1.1.1",
+            bool(status.get("default_profile", {}).get("id")) and version_ok,
             f"version={status.get('version')} default={status.get('default_profile', {}).get('name')}",
         )
 
@@ -169,9 +175,10 @@ async def run(base: str, out: str) -> int:
         )
 
         # 5. 手动添加伴侣（全字段）
+        # V1.2：my_nickname 已迁至用户档案，不再随伴侣档案提交（后端忽略该字段）
         payload = {
             "name": "阿澈", "alias": "小澈", "avatar": "🌊",
-            "tagline": "一个爱聊天的验收用伴侣", "call_me": "阿牛", "my_nickname": "小牛",
+            "tagline": "一个爱聊天的验收用伴侣", "call_me": "阿牛",
             "relations": ["朋友", "同学"], "impression": "喜欢把话说清楚",
             "affinity": 72, "gender": "女", "personality_id": "sweet", "source": "manual",
         }
@@ -330,7 +337,7 @@ async def run(base: str, out: str) -> int:
             f"count={len(reset.get('data', {}).get('presets', []))}",
         )
 
-        # 12. 删除伴侣：关联会话改挂默认伴侣；默认伴侣不可删
+        # 12. 删除伴侣：V1.2 起关联会话并入默认伴侣的现有会话（消息不丢、每伴侣恒 1 条）；默认伴侣不可删
         default_id = status.get("default_profile", {}).get("id")
         del_default = (await client.delete(f"/profiles/{default_id}")).json()
         rec.check(
@@ -338,13 +345,21 @@ async def run(base: str, out: str) -> int:
             del_default.get("code") == 1002,
             f"code={del_default.get('code')}",
         )
+        sessions_before = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
+        default_sessions = [s for s in sessions_before if s.get("profile_id") == default_id]
+        default_session_id = default_sessions[0]["id"] if default_sessions else test_session_id
+        test_session_id = default_session_id
         deleted = (await client.delete(f"/profiles/{created_profile_id}")).json()
         rebound = (await client.get(f"/session/{test_session_id}/history")).json().get("data", {})
+        sessions_after = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
         rec.check(
-            "删除伴侣后关联会话改挂默认伴侣",
+            "删除伴侣后关联会话并入默认伴侣（V1.2 口径，消息保留）",
             deleted.get("code") == 0
-            and rebound.get("profile_id") == default_id,
-            f"profile_id={rebound.get('profile_id')}",
+            and deleted.get("data", {}).get("merged_into") == default_session_id
+            and rebound.get("profile_id") == default_id
+            and sum(1 for s in sessions_after if s.get("profile_id") == default_id) == 1
+            and any(m.get("content") == "两层配置与档案一致性验证" for m in rebound.get("messages", [])),
+            f"merged_into={deleted.get('data', {}).get('merged_into')} moved={deleted.get('data', {}).get('moved_messages')}",
         )
 
         # 13. V1.0 接口兼容（/chat 兜底 + 统一错误码）
@@ -364,6 +379,7 @@ async def run(base: str, out: str) -> int:
     summary["total"] = rec.total
     summary["all_pass"] = rec.passed == rec.total
     summary["sample_profile_id"] = preset_profile.get("id", "")
+    # V1.2：被删伴侣的会话已并入默认伴侣会话，重启验证改为校验承接会话
     summary["sample_session_id"] = test_session_id
     if out:
         path = Path(out)

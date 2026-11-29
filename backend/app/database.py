@@ -1,12 +1,14 @@
-"""SQLite 持久化：M0 四表 + V1.1 四表与一增列，WAL（T0.5 / T1.15）。
+"""SQLite 持久化：M0 四表 + V1.1 四表与一增列 + V1.2 一表一增列，WAL（T0.5 / T1.15 / T1.27）。
 
 设计原则：M0 就把 M1/M2/M3 需要的表建好，避免二期做 schema 迁移。
 V1.1（T1.15）新增 profiles / persona_presets / preset_companions / settings
 四表，sessions 增 profile_id 列。
+V1.2（T1.27 / T1.29）新增 user_profile 单行表，profiles 增 birthday 列；
+profiles.my_nickname 列保留但弃用。
 
 迁移硬约束（IMA 03 条目 4.2）：V1.0 旧库免手工迁移、向后兼容。
-init_schema() 内幂等执行：建表 → 增列 → 写内置种子 → 旧会话归并到默认伴侣，
-可重复启动，不改 V1.0 四表已有列与数据。
+init_schema() 内幂等执行：建表 → 增列 → 写内置种子 → 旧会话归并到默认伴侣
+→ 建用户档案默认行（首启迁昵称），可重复启动，不改 V1.0 四表已有列与数据。
 """
 from __future__ import annotations
 
@@ -147,6 +149,20 @@ CREATE TABLE IF NOT EXISTS settings (
     updated_at      TEXT NOT NULL,
     UNIQUE (scope, session_id)
 );
+
+-- ============================================================ V1.2（T1.27 / D7）
+-- 用户档案：全局单行（id 恒为 1），昵称 / 头像 / 生日 / 签名等
+CREATE TABLE IF NOT EXISTS user_profile (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    name        TEXT NOT NULL DEFAULT '我',
+    nickname    TEXT NOT NULL DEFAULT '',
+    gender      TEXT NOT NULL DEFAULT '保密',
+    avatar      TEXT NOT NULL DEFAULT '🙂',
+    birthday    TEXT,
+    signature   TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
 """
 
 EXPECTED_TABLES = (
@@ -158,6 +174,7 @@ EXPECTED_TABLES = (
     "persona_presets",
     "preset_companions",
     "settings",
+    "user_profile",
 )
 
 
@@ -197,6 +214,9 @@ class Database:
     async def init_schema(self) -> None:
         if self._conn is None:
             raise RuntimeError("database not connected")
+        # V1.2：首次建 user_profile 表即为「首次进入 V1.2」，用作昵称一次性迁移标志
+        # （与 gender_added 同一模式：只在首启迁移一次，此后重启不覆盖用户编辑）
+        first_v12 = "user_profile" not in await self.table_names()
         await self._conn.executescript(SCHEMA_SQL)
         # sessions.profile_id 统一走增列，保证新库 / V1.0 旧库路径一致
         await self._ensure_column("sessions", "profile_id", "TEXT")
@@ -205,13 +225,17 @@ class Database:
             "profiles", "gender", "TEXT NOT NULL DEFAULT '保密'"
         )
         await self._ensure_column("preset_companions", "gender", "TEXT NOT NULL DEFAULT '保密'")
+        # V1.2：伴侣生日（可空，YYYY-MM-DD），预置种子不填
+        await self._ensure_column("profiles", "birthday", "TEXT")
         await self._conn.commit()
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
         # gender_added 仅首次增列为 True：种子性别回填后，再把已添加伴侣按 preset_id 回填一次
-        from app.profile.migration import migrate_v11
+        from app.profile.migration import migrate_v11, migrate_v12
 
         await migrate_v11(self, gender_added=gender_added)
+        # V1.2 幂等迁移：用户档案默认行 + 首启一次性迁移昵称
+        await migrate_v12(self, first_run=first_v12)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:

@@ -56,4 +56,12 @@ async def get_status(request: Request) -> ApiResponse:
     except Exception:  # noqa: BLE001 — 状态接口不因档案异常失败
         payload["default_profile"] = None
         payload["profile_count"] = 0
+    # V1.2 扩展：返回当前用户简要信息（左上角头像 / 名称 / 昵称）
+    try:
+        user = await request.app.state.users.get()
+        payload["user"] = {
+            "name": user["name"], "avatar": user["avatar"], "nickname": user["nickname"],
+        }
+    except Exception:  # noqa: BLE001
+        payload["user"] = None
     return ok(payload)

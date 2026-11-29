@@ -1,7 +1,7 @@
 """V1.1 新增接口（T1.16 / T1.17 / T1.19）。
 
 前缀 /api/v1，统一响应外壳 code/message/data，沿用 V1.0 错误码（Q12）：
-- /profiles                     伴侣档案 CRUD
+- /profiles                     伴侣档案 CRUD（V1.2 增 birthday 与自动推导的 age）
 - /persona-presets              性格预设 CRUD 与 reset
 - /preset-companions/nearby     附近的人随机推荐
 - /preset-companions/{id}/add   一键添加预置伴侣
@@ -37,6 +37,7 @@ class ProfilePayload(BaseModel):
     impression: str | None = None
     affinity: int | None = None
     gender: str | None = None
+    birthday: str | None = None
     personality_id: str | None = None
     source: str | None = None
     preset_id: str | None = None

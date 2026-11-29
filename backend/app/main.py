@@ -17,11 +17,13 @@ from loguru import logger
 from app.api.v1 import chat as chat_api
 from app.api.v1 import companions as companions_api
 from app.api.v1 import status as status_api
+from app.api.v1 import user as user_api
 from app.config import settings
 from app.database import Database
 from app.llm.ollama_client import OllamaClient
 from app.llm.vram import VramBaseline
 from app.profile.service import CompanionService
+from app.profile.user_service import UserService
 from app.schemas import ErrorCode, fail
 from app.session.manager import SessionManager
 from app.state import TaskLock
@@ -45,6 +47,8 @@ async def lifespan(app: FastAPI):
     app.state.llm = OllamaClient()
     # V1.1：伴侣 / 预设 / 预置库 / 两层配置服务（共享同一 db 连接）
     app.state.companions = CompanionService(db)
+    # V1.2：用户档案服务（单行，共享同一 db 连接）
+    app.state.users = UserService(db)
     app.state.sessions = SessionManager(db)
     app.state.vram_baseline = VramBaseline()
     app.state.turn_counter = 0
@@ -69,7 +73,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="chatbuddy API",
-    description="本地 AI 伴侣 H5 应用 · V1.1 微信 PC 风格界面与多伴侣通讯录",
+    description="本地 AI 伴侣 H5 应用 · V1.2 用户档案与伴侣信息完善",
     version=settings.APP_VERSION,
     lifespan=lifespan,
     docs_url="/docs",
@@ -90,6 +94,7 @@ register_exception_handlers(app)
 app.include_router(status_api.router, prefix=settings.API_PREFIX)
 app.include_router(chat_api.router, prefix=settings.API_PREFIX)
 app.include_router(companions_api.router, prefix=settings.API_PREFIX)
+app.include_router(user_api.router, prefix=settings.API_PREFIX)
 
 # ---- 静态托管（Vite outDir = ../backend/static） ----
 static_dir = settings.STATIC_DIR

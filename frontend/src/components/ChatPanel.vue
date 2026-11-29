@@ -4,7 +4,7 @@ import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 import Avatar from './Avatar.vue'
 
-/** 右侧内容区 · 微信 PC 风格聊天窗口（B 模块）。 */
+/** 右侧内容区 · 微信 PC 风格聊天窗口（B 模块）。V1.2：顶栏移除「+」，用户气泡改用用户头像。 */
 const store = useAppStore()
 const draft = ref('')
 const inputEl = ref(null)
@@ -29,6 +29,9 @@ const partnerAvatar = computed(() =>
 const personalityName = computed(() =>
   store.presets.find((item) => item.id === store.personaId)?.name || '温和伴侣',
 )
+// V1.2：用户自己的头像（user_profile.avatar），与左上角一致
+const userAvatar = computed(() => store.userProfile?.avatar || '🙂')
+const userLabel = computed(() => store.userProfile?.nickname || store.userProfile?.name || '我')
 
 const rendered = computed(() => {
   let last = 0
@@ -85,16 +88,7 @@ function insertEmoji(emoji) {
   nextTick(() => { inputEl.value?.focus(); autoResize() })
 }
 
-async function createNew() {
-  if (store.busy) { store.showNotice('请等待当前回复完成'); return }
-  try {
-    await store.newSession(store.currentProfile?.id || '')
-    store.showNotice('已新建会话')
-    scrollToBottom()
-  } catch (err) {
-    store.showNotice(err.message || '新建会话失败')
-  }
-}
+// V1.2（D10）：顶栏「+」已移除，创建会话入口仅保留中间栏「+」（同伴侣只有一个会话）
 
 watch(() => store.messages.length, scrollToBottom)
 watch(() => store.messages[store.messages.length - 1]?.content, scrollToBottom)
@@ -122,7 +116,6 @@ watch(draft, autoResize)
         <button title="查看伴侣档案" @click="store.currentProfile && store.openProfile(store.currentProfile.id)">
           <Icon name="info" :size="19" />
         </button>
-        <button title="发起新会话" @click="createNew"><Icon name="plus" :size="19" /></button>
         <button title="更多（只读占位）" @click="store.showNotice('更多会话能力将在后续版本开放')">
           <Icon name="more" :size="19" />
         </button>
@@ -145,11 +138,11 @@ watch(draft, autoResize)
         <div v-if="msg.showTime" class="wx-time-stamp">{{ msg.timeLabel }}</div>
         <div class="wx-msg-row" :class="msg.role">
           <Avatar
-            :text="msg.role === 'assistant' ? partnerAvatar : '🙂'"
+            :text="msg.role === 'assistant' ? partnerAvatar : userAvatar"
             :size="38"
           />
           <div class="wx-msg-body">
-            <span class="wx-msg-name">{{ msg.role === 'assistant' ? partnerName : '我' }}</span>
+            <span class="wx-msg-name">{{ msg.role === 'assistant' ? partnerName : userLabel }}</span>
             <div class="wx-bubble">
               <template v-if="msg.content">{{ msg.content }}</template>
               <span v-else-if="msg.pending" class="thinking"><i></i><i></i><i></i> 正在输入</span>

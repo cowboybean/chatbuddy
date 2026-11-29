@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import random
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from loguru import logger
@@ -64,18 +64,54 @@ def _gender(value: Any) -> str:
     return text if text in GENDER_OPTIONS else "保密"
 
 
-def compile_system_prompt(profile: dict[str, Any], preset: dict[str, Any] | None) -> str:
+def _today() -> date:
+    # 本地单机应用：按本机当天日期计算（非 UTC）
+    return datetime.now().astimezone().date()
+
+
+def validate_birthday(value: Any) -> str:
+    """V1.2：生日格式校验（YYYY-MM-DD）。空值返回 ''，非法格式 / 未来日期拒绝。"""
+    text = _text(value, 10)
+    if not text:
+        return ""
+    try:
+        parsed = datetime.strptime(text, "%Y-%m-%d").date()
+    except ValueError:
+        raise BadRequestError("生日格式应为 YYYY-MM-DD")
+    if parsed > _today():
+        raise BadRequestError("生日不能晚于今天")
+    return parsed.isoformat()
+
+
+def calc_age(birthday: Any, today: date | None = None) -> int | None:
+    """V1.2：由生日推导周岁；空 / 非法 / 未来日期返回 None。"""
+    try:
+        born = datetime.strptime((birthday or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+    current = today or _today()
+    age = current.year - born.year - ((current.month, current.day) < (born.month, born.day))
+    return age if age >= 0 else None
+
+
+def compile_system_prompt(
+    profile: dict[str, Any],
+    preset: dict[str, Any] | None,
+    user: dict[str, Any] | None = None,
+) -> str:
     """把伴侣档案编译进 system_prompt（D4）。
 
     以性格预设原文为基础（保留 V1.0 四个预设关键词，兼容回归），
     追加档案字段段落；每轮 build_context 重新注入 sessions.system_prompt，
     保证多轮一致。梦境字段 impression 只作为静态文本参与，不自动产出。
+    V1.2：「用户在你这里的昵称」改读 user_profile.nickname（user 参数），
+    为空不写入；profiles.my_nickname 已弃用，不再读取。
     """
     base = ((preset or {}).get("system_prompt") or settings.DEFAULT_SYSTEM_PROMPT).strip()
     name = profile.get("name") or "伴侣"
     alias = profile.get("alias") or ""
     call_me = profile.get("call_me") or ""
-    my_nickname = profile.get("my_nickname") or ""
+    my_nickname = (user or {}).get("nickname") or ""
     tagline = profile.get("tagline") or ""
     relations = profile.get("relations") or []
     if isinstance(relations, str):
@@ -125,12 +161,21 @@ class CompanionService:
             "SELECT * FROM persona_presets WHERE id = ?", (preset_id,)
         )
 
+    async def _user_row(self) -> dict[str, Any]:
+        """V1.2：读取用户档案（单行），供编译 system_prompt 取昵称；缺行时返回空。"""
+        return await self.db.fetch_one("SELECT * FROM user_profile WHERE id = 1") or {}
+
     def _profile_dict(self, row: dict[str, Any]) -> dict[str, Any]:
         item = dict(row)
+        # V1.2：my_nickname 已弃用（值已迁至 user_profile.nickname），对外不再返回
+        item.pop("my_nickname", None)
         item["relations"] = _relations(row.get("relations"))
         item["is_default"] = bool(row.get("is_default"))
         item["affinity"] = _affinity(row.get("affinity"))
         item["gender"] = _gender(row.get("gender"))
+        # V1.2：生日（可空）与自动推导的周岁（age 不手填、不入库）
+        item["birthday"] = (row.get("birthday") or "").strip()
+        item["age"] = calc_age(item["birthday"])
         return item
 
     async def list_profiles(self) -> list[dict[str, Any]]:
@@ -146,7 +191,7 @@ class CompanionService:
         item = self._profile_dict(row)
         preset = await self._preset_row(item["personality_id"])
         item["personality_name"] = (preset or {}).get("name", "")
-        item["system_prompt"] = compile_system_prompt(item, preset)
+        item["system_prompt"] = compile_system_prompt(item, preset, await self._user_row())
         return item
 
     async def get_default_profile(self) -> dict[str, Any]:
@@ -167,16 +212,19 @@ class CompanionService:
             result["name"] = name
         for key, limit in (
             ("alias", 30), ("avatar", 8), ("tagline", 120),
-            ("call_me", 30), ("my_nickname", 30), ("impression", 500),
+            ("call_me", 30), ("impression", 500),
         ):
             if not partial or key in data:
                 result[key] = _text(data.get(key), limit)
+        # V1.2：my_nickname 已弃用（迁至 user_profile.nickname），不再读取 / 写入该列
         if not partial or "relations" in data:
             result["relations"] = _relations(data.get("relations"))
         if not partial or "affinity" in data:
             result["affinity"] = _affinity(data.get("affinity"))
         if not partial or "gender" in data:
             result["gender"] = _gender(data.get("gender"))
+        if not partial or "birthday" in data:
+            result["birthday"] = validate_birthday(data.get("birthday"))
         if not partial or "personality_id" in data:
             pid = _text(data.get("personality_id"), 50) or "default"
             preset = await self._preset_row(pid)
@@ -196,14 +244,15 @@ class CompanionService:
         await self.db.execute(
             "INSERT INTO profiles "
             "(id, name, alias, avatar, tagline, call_me, my_nickname, relations, "
-            " impression, affinity, gender, personality_id, source, preset_id, is_default, "
+            " impression, affinity, gender, birthday, personality_id, source, preset_id, is_default, "
             " created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
             (
                 profile_id, values["name"], values["alias"], values["avatar"] or "🙂",
-                values["tagline"], values["call_me"], values["my_nickname"],
+                values["tagline"], values["call_me"],
                 json.dumps(values["relations"], ensure_ascii=False),
                 values["impression"], values["affinity"], values["gender"],
+                values["birthday"] or None,
                 values["personality_id"], source, preset_id, now, now,
             ),
         )
@@ -236,35 +285,98 @@ class CompanionService:
         if current.get("is_default"):
             raise BadRequestError("默认伴侣不可删除")
         default = await self.get_default_profile()
-        # 关联会话不删除，统一改挂默认伴侣并同步其 system_prompt
         preset = await self._preset_row(default["personality_id"])
-        prompt = compile_system_prompt(default, preset)
-        await self.db.execute(
-            "UPDATE sessions SET profile_id = ?, system_prompt = ?, updated_at = ? "
-            "WHERE profile_id = ?",
-            (default["id"], prompt, _now(), profile_id),
+        prompt = compile_system_prompt(default, preset, await self._user_row())
+        default_session = await self.db.fetch_one(
+            "SELECT id, updated_at FROM sessions WHERE profile_id = ? AND status = 'active' "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (default["id"],),
         )
+        merged_into: str | None = None
+        moved_messages = 0
+        rows = await self.db.fetch_all(
+            "SELECT id FROM sessions WHERE profile_id = ? AND status = 'active'",
+            (profile_id,),
+        )
+        now = _now()
+        for row in rows:
+            if default_session is None:
+                # 默认伴侣尚无会话：直接改挂（D2 既有口径），不删除消息
+                await self.db.execute(
+                    "UPDATE sessions SET profile_id = ?, system_prompt = ?, updated_at = ? "
+                    "WHERE id = ?",
+                    (default["id"], prompt, now, row["id"]),
+                )
+                default_session = {"id": row["id"], "updated_at": now}
+                merged_into = row["id"]
+                continue
+            # V1.2（D9 一对一）：默认伴侣已有会话时，把被删伴侣会话的消息并入该会话，
+            # 消息不删除；原会话记录与其会话级配置移除
+            count_row = await self.db.fetch_one(
+                "SELECT COUNT(*) AS n FROM messages WHERE session_id = ?", (row["id"],)
+            )
+            moved_messages += int((count_row or {}).get("n") or 0)
+            await self.db.execute(
+                "UPDATE messages SET session_id = ? WHERE session_id = ?",
+                (default_session["id"], row["id"]),
+            )
+            await self.db.execute(
+                "UPDATE image_records SET session_id = ? WHERE session_id = ?",
+                (default_session["id"], row["id"]),
+            )
+            await self.db.execute(
+                "UPDATE audio_records SET session_id = ? WHERE session_id = ?",
+                (default_session["id"], row["id"]),
+            )
+            await self.db.execute(
+                "DELETE FROM settings WHERE scope = 'session' AND session_id = ?",
+                (row["id"],),
+            )
+            await self.db.execute("DELETE FROM sessions WHERE id = ?", (row["id"],))
+            merged_into = default_session["id"]
+        if rows and merged_into:
+            # 承接会话统一刷新 system_prompt 与 updated_at（消息刚并入，列表排序应提前）
+            await self.db.execute(
+                "UPDATE sessions SET system_prompt = ?, updated_at = ? WHERE id = ?",
+                (prompt, now, merged_into),
+            )
         await self.db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
         await self.db.execute("DELETE FROM settings WHERE profile_id = ?", (profile_id,))
-        logger.info(f"[profile] deleted: {profile_id}, sessions rebound to {default['id']}")
-        return {"id": profile_id, "rebound_to": default["id"]}
+        logger.info(
+            f"[profile] deleted: {profile_id}, sessions merged into {merged_into}, "
+            f"moved_messages={moved_messages}"
+        )
+        return {
+            "id": profile_id, "rebound_to": default["id"],
+            "merged_into": merged_into, "moved_messages": moved_messages,
+        }
 
     async def compile_prompt(self, profile_id: str) -> tuple[str, str]:
         """返回 (编译后的 system_prompt, personality_id)，供 create_session 使用。"""
         profile = await self.get_profile(profile_id)
         preset = await self._preset_row(profile["personality_id"])
-        return compile_system_prompt(profile, preset), profile["personality_id"]
+        return (
+            compile_system_prompt(profile, preset, await self._user_row()),
+            profile["personality_id"],
+        )
 
     async def sync_profile_sessions(self, profile_id: str) -> str:
         profile = await self.get_profile(profile_id)
         preset = await self._preset_row(profile["personality_id"])
-        prompt = compile_system_prompt(profile, preset)
+        prompt = compile_system_prompt(profile, preset, await self._user_row())
         await self.db.execute(
             "UPDATE sessions SET system_prompt = ?, persona_id = ?, updated_at = ? "
             "WHERE profile_id = ?",
             (prompt, profile["personality_id"], _now(), profile_id),
         )
         return prompt
+
+    async def sync_all_sessions(self) -> int:
+        """V1.2：用户档案（昵称）变更后，重新编译全部伴侣会话的 system_prompt。"""
+        rows = await self.db.fetch_all("SELECT id FROM profiles")
+        for row in rows:
+            await self.sync_profile_sessions(row["id"])
+        return len(rows)
 
     # ============================================================ persona_presets
     def _preset_dict(self, row: dict[str, Any]) -> dict[str, Any]:

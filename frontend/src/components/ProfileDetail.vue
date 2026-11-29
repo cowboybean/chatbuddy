@@ -4,16 +4,17 @@ import { useAppStore } from '../stores'
 import * as api from '../api'
 import Icon from './Icon.vue'
 import Avatar from './Avatar.vue'
+import { AVATARS, GENDERS, RELATIONS, calcAge, todayStr } from '../shared'
 
-/** 右侧内容区 · 伴侣详情面板（D 模块 / D4）：全字段查看与编辑。 */
+/**
+ * 右侧内容区 · 伴侣详情面板（D 模块 / D4）：全字段查看与编辑。
+ * V1.2：增生日与自动年龄（D8）；移除「我的昵称」（已迁至用户档案，D7 / D10）。
+ */
 const store = useAppStore()
-const RELATIONS = ['情侣', '朋友', '同学', '同事', '邻居', '其他']
-const GENDERS = ['女', '男', '保密']
-const AVATARS = ['🙂', '🌿', '🌸', '🌙', '🍃', '✨', '🍊', '☕', '🧸', '🌊', '📖', '🎧', '🕊️', '🥂', '🐻', '🍡']
 
 const blank = () => ({
   name: '', alias: '', avatar: '🙂', tagline: '', call_me: '',
-  my_nickname: '', relations: [], impression: '', affinity: 50,
+  birthday: '', relations: [], impression: '', affinity: 50,
   gender: '保密', personality_id: 'default',
 })
 const form = ref(blank())
@@ -24,6 +25,9 @@ const saving = ref(false)
 
 const dirty = computed(() => JSON.stringify(form.value) !== original.value)
 const isDefault = computed(() => Boolean(meta.value.is_default))
+// V1.2：生日即时推导年龄（不手填）；保存后以服务端 age 为准
+const age = computed(() => calcAge(form.value.birthday))
+const maxBirthday = todayStr()
 
 function signature(value) { return JSON.stringify(value) }
 
@@ -36,7 +40,7 @@ async function load() {
     form.value = {
       name: p.name || '', alias: p.alias || '', avatar: p.avatar || '🙂',
       tagline: p.tagline || '', call_me: p.call_me || '',
-      my_nickname: p.my_nickname || '', relations: p.relations || [],
+      birthday: p.birthday || '', relations: p.relations || [],
       impression: p.impression || '', affinity: p.affinity ?? 50,
       gender: p.gender || '保密', personality_id: p.personality_id || 'default',
     }
@@ -96,8 +100,9 @@ async function remove() {
 async function startChat() {
   if (!(await store.canLeave())) return
   try {
-    await store.newSession(store.selectedProfileId)
-    store.showNotice('已发起新会话')
+    const result = await store.newSession(store.selectedProfileId)
+    if (!result) return
+    store.showNotice(result.reused ? '已打开 TA 的现有会话' : '已发起新会话')
   } catch (err) {
     store.showNotice(err.message || '发起会话失败')
   }
@@ -143,6 +148,8 @@ onUnmounted(() => store.clearLeaveGuard())
               <div class="hero-tags">
                 <span v-if="isDefault" class="tag-default">默认伴侣</span>
                 <span class="tag-soft">{{ meta.personality_name || '未设置性格' }}</span>
+                <span v-if="form.gender !== '保密'" class="tag-soft">{{ form.gender }}</span>
+                <span v-if="age !== null" class="tag-soft">{{ age }} 岁</span>
                 <span class="tag-soft">好感度 {{ form.affinity }}</span>
               </div>
             </div>
@@ -177,17 +184,21 @@ onUnmounted(() => store.clearLeaveGuard())
                 <input v-model="form.call_me" type="text" maxlength="30" placeholder="例如：阿牛" />
               </label>
               <label class="form-field">
-                <span>我的昵称</span>
-                <input v-model="form.my_nickname" type="text" maxlength="30" placeholder="在 TA 这里的昵称" />
+                <span>性别</span>
+                <select v-model="form.gender">
+                  <option v-for="g in GENDERS" :key="g" :value="g">{{ g }}</option>
+                </select>
               </label>
-          <label class="form-field">
-            <span>性别</span>
-            <select v-model="form.gender">
-              <option v-for="g in GENDERS" :key="g" :value="g">{{ g }}</option>
-            </select>
-          </label>
-          <label class="form-field wide">
-            <span>一句话设定</span>
+              <!-- V1.2：生日（不手填年龄，自动推导；未来日期由后端校验拒绝） -->
+              <label class="form-field">
+                <span>生日 <small>出生年月日</small></span>
+                <div class="birthday-row">
+                  <input v-model="form.birthday" type="date" :max="maxBirthday" />
+                  <span class="age-badge" :class="{ empty: age === null }">{{ age === null ? '年龄未知' : `${age} 岁` }}</span>
+                </div>
+              </label>
+              <label class="form-field wide">
+                <span>一句话设定</span>
                 <input v-model="form.tagline" type="text" maxlength="120" placeholder="用一句话描述这位伴侣" />
               </label>
               <label class="form-field wide">

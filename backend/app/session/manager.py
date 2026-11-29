@@ -9,6 +9,12 @@ V1.1（T1.18）只增不改：
 - sessions.profile_id 绑定伴侣；create_session 把档案编译进 system_prompt；
 - build_context 支持 max_turns / max_chars 由两层配置传入，算法本身与默认值不变；
 - 新增 list_sessions 供微信三栏中间栏会话列表使用。
+
+V1.2（T1.30 / D9）会话与伴侣一对一：
+- create_session 对同一伴侣幂等：已有 active 会话则直接返回（reused=True），不再新建；
+- 不传 profile_id 时按默认伴侣同样幂等；显式 persona_id / system_prompt 的 V1.0 兼容路径
+  复用默认伴侣的现有会话并应用所传入设，不额外建会话；
+- 不做启动时自动去重（脏数据已人工清理），不变量由「创建幂等 + 删除伴侣时会话并入默认伴侣」共同保证。
 """
 from __future__ import annotations
 
@@ -64,6 +70,29 @@ class SessionManager:
     def __init__(self, db: Database) -> None:
         self.db = db
 
+    async def find_session_by_profile(self, profile_id: str) -> dict[str, Any] | None:
+        """V1.2：查某伴侣现有的 active 会话（一对一不变量下最多一条；多条时取最近更新）。"""
+        if not profile_id:
+            return None
+        return await self.db.fetch_one(
+            "SELECT * FROM sessions WHERE profile_id = ? AND status = 'active' "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (profile_id,),
+        )
+
+    @staticmethod
+    def _session_dict(row: dict[str, Any], *, reused: bool) -> dict[str, Any]:
+        return {
+            "session_id": row["id"],
+            "title": row["title"],
+            "persona_id": row["persona_id"],
+            "system_prompt": row["system_prompt"],
+            "profile_id": row.get("profile_id"),
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "reused": reused,
+        }
+
     async def create_session(
         self,
         *,
@@ -76,11 +105,12 @@ class SessionManager:
 
         # V1.1：显式绑定伴侣时，档案编译进 system_prompt（D4）
         bound_profile_id: str | None = None
+        explicit_persona = persona_id is not None or system_prompt is not None
         if profile_id:
             profile = await companions.get_profile(profile_id)
             prompt, pid = await companions.compile_prompt(profile["id"])
             bound_profile_id = profile["id"]
-        elif persona_id is not None or system_prompt is not None:
+        elif explicit_persona:
             # V1.0 兼容路径：显式人设 / 自定义 prompt 走原解析逻辑，挂默认伴侣
             pid, prompt = resolve_persona(persona_id, system_prompt)
             default = await companions.get_default_profile()
@@ -90,6 +120,20 @@ class SessionManager:
             default = await companions.get_default_profile()
             prompt, pid = await companions.compile_prompt(default["id"])
             bound_profile_id = default["id"]
+
+        # V1.2（D9）：同一伴侣只允许一个会话 —— 已有则幂等返回，不新建
+        existing = await self.find_session_by_profile(bound_profile_id)
+        if existing is not None:
+            if explicit_persona:
+                # V1.0 兼容：显式传入人设 / prompt 时，复用现有会话并应用该人设（语义同 update_persona）
+                await self.update_persona(
+                    existing["id"], persona_id=persona_id, system_prompt=system_prompt
+                )
+                existing = await self.get_session(existing["id"])
+            logger.info(
+                f"[session] reused: {existing['id']} profile={bound_profile_id}"
+            )
+            return self._session_dict(existing, reused=True)
 
         session_id = "sess_" + uuid.uuid4().hex[:24]
         safe_title = (title or "新会话").strip()[:100]
@@ -111,6 +155,7 @@ class SessionManager:
             "profile_id": bound_profile_id,
             "created_at": now,
             "updated_at": now,
+            "reused": False,
         }
 
     async def get_session(self, session_id: str) -> dict[str, Any]:

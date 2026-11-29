@@ -4,7 +4,7 @@ import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 import Avatar from './Avatar.vue'
 
-/** 左侧功能导航栏（约 60px）：头像 / 聊天 / 通讯录 / 只读占位 / 设置 / 更多。 */
+/** 左侧功能导航栏（约 60px）：用户头像 / 聊天 / 通讯录 / 只读占位 / 设置 / 更多。 */
 const store = useAppStore()
 
 const chatUnread = computed(() =>
@@ -15,8 +15,13 @@ const chatUnread = computed(() =>
 <template>
   <aside class="wx-rail">
     <div class="rail-top">
-      <button class="rail-avatar" title="我的 · 设置" @click="store.openSettings()">
-        <Avatar :text="store.defaultProfile?.avatar || '🙂'" :size="34" />
+      <!-- V1.2：左上角为用户头像（user_profile.avatar），点击进入设置页编辑用户基本信息 -->
+      <button
+        class="rail-avatar" :class="{ active: store.activeNav === 'settings' }"
+        :title="`${store.userProfile?.nickname || store.userProfile?.name || '我'} · 用户信息与设置`"
+        @click="store.openSettings()"
+      >
+        <Avatar :text="store.userProfile?.avatar || '🙂'" :size="34" round />
       </button>
       <div class="rail-status" :class="store.status" :title="store.status"></div>
     </div>

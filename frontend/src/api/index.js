@@ -237,4 +237,15 @@ export function listSessions() {
   return http.get('/sessions')
 }
 
+// ---------------------------------------------------------------- V1.2 用户档案
+/** GET /api/v1/user/profile */
+export function getUserProfile() {
+  return http.get('/user/profile')
+}
+
+/** PUT /api/v1/user/profile —— 部分更新（name / nickname / gender / avatar / birthday / signature） */
+export function updateUserProfile(payload) {
+  return http.put('/user/profile', payload)
+}
+
 export default http

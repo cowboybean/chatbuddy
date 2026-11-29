@@ -39,8 +39,9 @@ function displayName(item) {
 async function createWith(profileId) {
   showCreateMenu.value = false
   try {
-    await store.newSession(profileId)
-    store.showNotice('已新建会话')
+    const result = await store.newSession(profileId)
+    if (!result) return
+    store.showNotice(result.reused ? '已打开 TA 的现有会话' : '已新建会话')
   } catch (err) {
     store.showNotice(err.message || '新建会话失败')
   }
@@ -58,11 +59,11 @@ async function createWith(profileId) {
         </button>
       </div>
       <div class="create-wrap">
-        <button class="wx-plus" title="发起新会话" @click="showCreateMenu = !showCreateMenu">
+        <button class="wx-plus" title="发起会话（选择伴侣）" @click="showCreateMenu = !showCreateMenu">
           <Icon name="plus" :size="17" />
         </button>
         <div v-if="showCreateMenu" class="create-menu">
-          <p class="create-menu-title">选择伴侣发起会话</p>
+          <p class="create-menu-title">选择伴侣打开会话 <small>每位伴侣只有一个会话</small></p>
           <button
             v-for="profile in store.profiles" :key="profile.id"
             class="create-menu-item" @click="createWith(profile.id)"
@@ -99,7 +100,7 @@ async function createWith(profileId) {
 
       <div v-if="!filtered.length" class="wx-list-empty">
         <p>{{ store.searchQuery ? '没有匹配的会话' : '还没有会话' }}</p>
-        <span v-if="!store.searchQuery">点击右上角 + 发起一段对话</span>
+        <span v-if="!store.searchQuery">点击右上角 + 选择伴侣开始聊天</span>
       </div>
     </div>
 

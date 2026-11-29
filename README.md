@@ -1,9 +1,9 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
 > 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
-> 当前版本：**V1.1 微信 PC 风格界面与多伴侣通讯录体系（M1.1）** · `v1.1.1`（V1.1.1 修订：伴侣档案补「性别」字段）
+> 当前版本：**V1.2 用户档案与伴侣信息完善（M1.2）** · `v1.2.0`（基于 V1.1 / `v1.1.1`）
 
-本地运行的 AI 伴侣 H5 应用：Ollama 提供 7B 中文对话，FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）。
+本地运行的 AI 伴侣 H5 应用：Ollama 提供 7B 中文对话，FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」。
 
 > 规格依据（唯一事实源）：IMA 知识库「本地伴侣项目」（`ima_kb_zGryDSgE`）。
 > 本地规格说明书、旧版验收报告与版本计划均已归档弃用，不再作为开发依据；冲突时一律以知识库为准。
@@ -28,18 +28,18 @@ chatbuddy/
 │   ├── app/
 │   │   ├── llm/            # Ollama 客户端（流式/非流式/超时/预加载）、显存基线
 │   │   ├── session/        # 会话管理、人设、4K 上下文裁剪
-│   │   ├── profile/        # V1.1 伴侣档案 / 预设 / 预置库 / 两层配置 / 迁移
-│   │   ├── api/v1/         # status / chat / companions（V1.1 新增）接口
+│   │   ├── profile/        # V1.1 伴侣档案 / 预设 / 预置库 / 两层配置 / 迁移；V1.2 用户档案 user_service.py
+│   │   ├── api/v1/         # status / chat / companions（V1.1）/ user（V1.2）接口
 │   │   ├── config.py / state.py / schemas.py / database.py / main.py
 │   │   └── utils/
-│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py
+│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py、v12_smoke.py
 │   ├── static/             # Vite 构建产物（8000 静态托管）
 │   ├── data/               # SQLite（WAL）
 │   ├── logs/               # app.log、vram_baseline.jsonl
 │   ├── requirements.txt
 │   └── .env.example
 └── frontend/
-    ├── src/                # api / stores / router / views / style
+    ├── src/                # api / stores / router / views / components / shared.js / style
     ├── vite.config.js      # /api 代理 8000、outDir ../backend/static、base ./
     └── .env.development
 ```

@@ -7,6 +7,7 @@
 4. 建立 global 配置行（业务字段留空 = 不覆盖，沿用 config.py 默认值）。
 5. V1.1.1：按只读种子回填 preset_companions.gender（INSERT OR IGNORE 不会更新已有行）。
 6. V1.1.1：仅首次增列时，把已由预置库添加的伴侣按 preset_id 回填性别一次（此后用户可自由编辑，重启不覆盖）。
+7. V1.2（migrate_v12）：建 user_profile 默认行；首次进入 V1.2 时一次性迁移 my_nickname。
 
 所有步骤可重复执行；不改动 V1.0 四表已有列与数据。
 """
@@ -18,7 +19,12 @@ from typing import TYPE_CHECKING, Any
 
 from loguru import logger
 
-from app.profile.seeds import BUILTIN_PERSONAS, DEFAULT_PROFILE, PRESET_COMPANIONS
+from app.profile.seeds import (
+    BUILTIN_PERSONAS,
+    DEFAULT_PROFILE,
+    DEFAULT_USER_PROFILE,
+    PRESET_COMPANIONS,
+)
 
 if TYPE_CHECKING:
     from app.database import Database
@@ -117,3 +123,52 @@ async def migrate_v11(db: "Database", *, gender_added: bool = False) -> None:
         (now,),
     )
     logger.info(f"[migrate] V1.1.1 ready: default_profile={default_id} gender=保密")
+    return default_id
+
+
+async def migrate_v12(db: "Database", *, first_run: bool = False) -> None:
+    """V1.2 幂等迁移（T1.27 / D7）。
+
+    1. 建 user_profile 默认行（INSERT OR IGNORE，可重复执行）；
+    2. 仅首次进入 V1.2（first_run）时，把 profiles.my_nickname 现有非空值
+       一次性迁移到 user_profile.nickname（优先默认伴侣，否则取最早创建的非空值）；
+       此后 my_nickname 列保留但弃用，重启不再覆盖用户编辑；
+    3. 迁入昵称非空时，重新同步全部会话的 system_prompt（改读用户昵称）。
+
+    不改动 V1.0 四表已有列与数据。
+    """
+    now = _now()
+    user = DEFAULT_USER_PROFILE
+    await db.execute(
+        "INSERT OR IGNORE INTO user_profile "
+        "(id, name, nickname, gender, avatar, birthday, signature, created_at, updated_at) "
+        "VALUES (1, ?, '', ?, ?, NULL, '', ?, ?)",
+        (user["name"], user["gender"], user["avatar"], now, now),
+    )
+
+    if not first_run:
+        return
+
+    rows = await db.fetch_all(
+        "SELECT my_nickname FROM profiles WHERE TRIM(my_nickname) != '' "
+        "ORDER BY is_default DESC, created_at ASC"
+    )
+    nickname = next(
+        ((row["my_nickname"] or "").strip() for row in rows if (row["my_nickname"] or "").strip()),
+        "",
+    )
+    if not nickname:
+        logger.info("[migrate] V1.2: user_profile ready, no legacy my_nickname to migrate")
+        return
+
+    await db.execute(
+        "UPDATE user_profile SET nickname = ? WHERE id = 1 AND TRIM(nickname) = ''",
+        (nickname[:30],),
+    )
+    # 昵称改由用户档案提供：重新编译全部会话的 system_prompt，保证多轮一致
+    from app.profile.service import CompanionService
+
+    companions = CompanionService(db)
+    for row in await db.fetch_all("SELECT id FROM profiles"):
+        await companions.sync_profile_sessions(row["id"])
+    logger.info("[migrate] V1.1 -> V1.2: my_nickname migrated to user_profile.nickname")
