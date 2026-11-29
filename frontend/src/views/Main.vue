@@ -56,7 +56,13 @@ onUnmounted(() => { if (statusTimer) clearInterval(statusTimer) })
 </script>
 
 <template>
-  <div class="wx-app" :class="{ 'mobile-content': store.mobileView === 'content' }">
+  <div
+    class="wx-app"
+    :class="{
+      'mobile-content': store.mobileView === 'content',
+      'no-list': store.activeNav === 'settings',
+    }"
+  >
     <SideNav />
 
     <section class="wx-list" :class="{ 'hide-mobile': store.mobileView === 'content' }">

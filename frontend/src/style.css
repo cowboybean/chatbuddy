@@ -587,6 +587,17 @@ button:disabled { cursor: not-allowed; }
 .fade-enter-active, .fade-leave-active { transition: opacity .18s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 
+/* ------------------------------------------------------------ 设置页：隐藏左侧会话列表 */
+/* 仅桌面端生效；窄屏仍由 mobileView / hide-mobile 控制单栏切换，避免设置页出现空白 */
+@media (min-width: 761px) {
+  .wx-app.no-list .wx-list { display: none; }
+}
+/* 内容区占满后限制表单阅读宽度，避免超宽屏下拉伸 */
+.wx-app.no-list .settings-scroll {
+  width: 100%; max-width: 960px;
+  margin-left: auto; margin-right: auto;
+}
+
 /* ------------------------------------------------------------ 响应式：窄屏折叠单栏 */
 @media (max-width: 900px) {
   .wx-list { width: 220px; flex-basis: 220px; }
