@@ -207,6 +207,12 @@ button:disabled { cursor: not-allowed; }
 }
 .contact-person:hover { background: #ececee; }
 .contact-person.active { background: #e3f3e8; border-left-color: var(--wx-green); }
+.contact-chat {
+  width: 28px; height: 28px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: #9a9a9a; border-radius: 6px;
+}
+.contact-chat:hover { background: #dcdedf; color: var(--wx-green-dark); }
 .person-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .person-text b { font-size: 13px; font-weight: 500; color: var(--text); }
 .person-text small {
@@ -256,6 +262,24 @@ button:disabled { cursor: not-allowed; }
   border: none; background: transparent; color: #7a7a7a; border-radius: 6px;
 }
 .chat-head-actions button:hover, .head-text-btn:hover { background: #e9e9e9; color: #333; }
+/* T1.39：顶栏「更多」下拉菜单 */
+.chat-head-more { position: relative; }
+.chat-more-mask { position: fixed; inset: 0; z-index: 30; }
+.chat-more-menu {
+  position: absolute; top: 38px; right: 0; z-index: 31;
+  width: 168px; padding: 6px;
+  background: #fff; border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14);
+}
+.chat-head-actions .chat-more-menu button {
+  width: 100%; height: auto; padding: 9px 10px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+  border: none; background: transparent; border-radius: 6px;
+  color: var(--text); font-size: 13px; text-align: left;
+}
+.chat-head-actions .chat-more-menu button:hover { background: #f2f3f5; color: #333; }
+.chat-head-actions .chat-more-menu button.danger { color: #e64340; }
+.chat-head-actions .chat-more-menu button.danger:hover { background: #fdf0ef; color: #c53937; }
 .wx-back {
   display: none; width: 30px; height: 30px; flex-shrink: 0;
   align-items: center; justify-content: center;
@@ -636,7 +660,7 @@ button:disabled { cursor: not-allowed; }
   .wx-back { display: flex; }
   .wx-chat-head { height: 54px; }
   .wx-panel-head { height: 54px; }
-  .chat-head-actions button:last-child { display: none; }
+  .chat-head-actions > button:first-child { display: none; }
   .wx-msg-row { max-width: 90%; }
   .form-grid, .readonly-grid { grid-template-columns: 1fr; }
   .nearby-cards { grid-template-columns: 1fr; }

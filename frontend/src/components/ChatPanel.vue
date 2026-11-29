@@ -10,6 +10,7 @@ const draft = ref('')
 const inputEl = ref(null)
 const listEl = ref(null)
 const showEmoji = ref(false)
+const showMore = ref(false) // T1.39：顶栏「更多」下拉菜单
 const EMOJIS = ['😊', '🥰', '😂', '🤔', '👍', '🌸', '🌙', '☕', '✨', '🐻', '💬', '❤️']
 
 const statusText = computed(() => ({
@@ -88,6 +89,16 @@ function insertEmoji(emoji) {
   nextTick(() => { inputEl.value?.focus(); autoResize() })
 }
 
+// T1.39：顶栏「更多」菜单
+function openProfileFromMenu() {
+  showMore.value = false
+  if (store.currentProfile) store.openProfile(store.currentProfile.id)
+}
+function hideSessionFromMenu() {
+  showMore.value = false
+  store.hideCurrentSession()
+}
+
 // V1.2（D10）：顶栏「+」已移除，创建会话入口仅保留中间栏「+」（同伴侣只有一个会话）
 
 watch(() => store.messages.length, scrollToBottom)
@@ -129,12 +140,17 @@ watch(
         </p>
       </div>
       <div class="chat-head-actions">
-        <button title="查看伴侣档案" @click="store.currentProfile && store.openProfile(store.currentProfile.id)">
+        <button title="查看伴侣档案" @click="openProfileFromMenu()">
           <Icon name="info" :size="19" />
         </button>
-        <button title="更多（只读占位）" @click="store.showNotice('更多会话能力将在后续版本开放')">
-          <Icon name="more" :size="19" />
-        </button>
+        <div class="chat-head-more">
+          <button title="更多" @click.stop="showMore = !showMore"><Icon name="more" :size="19" /></button>
+          <div v-if="showMore" class="chat-more-mask" @click="showMore = false"></div>
+          <div v-if="showMore" class="chat-more-menu" @click.stop>
+            <button @click="openProfileFromMenu()"><Icon name="info" :size="15" /> 查看伴侣档案</button>
+            <button class="danger" @click="hideSessionFromMenu()"><Icon name="eye-off" :size="15" /> 隐藏该会话</button>
+          </div>
+        </div>
       </div>
     </header>
 

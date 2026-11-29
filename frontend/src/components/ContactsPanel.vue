@@ -18,6 +18,18 @@ const filtered = computed(() => {
     ),
   )
 })
+
+// T1.39：好友列表直接发消息。若该伴侣的会话此前被隐藏，newSession 会自动取消隐藏并恢复列表
+async function startChat(profileId) {
+  if (store.busy) { store.showNotice('请等待当前回复完成'); return }
+  try {
+    const result = await store.newSession(profileId)
+    if (!result) return
+    store.showNotice(result.reused ? '已打开 TA 的现有会话' : '已发起新会话')
+  } catch (err) {
+    store.showNotice(err.message || '发起会话失败')
+  }
+}
 </script>
 
 <template>
@@ -54,11 +66,13 @@ const filtered = computed(() => {
       <div class="contact-section-title">
         联系人 <span class="count">{{ store.profiles.length }}</span>
       </div>
-      <button
+      <div
         v-for="profile in filtered" :key="profile.id"
         class="contact-person"
         :class="{ active: profile.id === store.selectedProfileId && store.contentRoute === 'profile' }"
+        role="button" tabindex="0"
         @click="store.openProfile(profile.id)"
+        @keydown.enter.self="store.openProfile(profile.id)"
       >
         <Avatar :text="profile.avatar" :size="38" />
         <span class="person-text">
@@ -66,7 +80,10 @@ const filtered = computed(() => {
           <small>{{ profile.tagline || '还没有一句话设定' }}</small>
         </span>
         <span v-if="profile.is_default" class="tag-default">默认</span>
-      </button>
+        <button class="contact-chat" title="发消息" @click.stop="startChat(profile.id)">
+          <Icon name="chat" :size="16" />
+        </button>
+      </div>
       <div v-if="!filtered.length" class="wx-list-empty">
         <p>{{ store.searchQuery ? '没有匹配的伴侣' : '还没有伴侣' }}</p>
         <span v-if="!store.searchQuery">点击右上角 + 添加第一位伴侣</span>

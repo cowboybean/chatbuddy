@@ -3,6 +3,15 @@ import { computed, reactive, ref, watch } from 'vue'
 import * as api from '../api'
 
 const SESSION_KEY = 'chatbuddy.session_id'
+const HIDDEN_KEY = 'chatbuddy.hidden_sessions'
+
+// V1.2 补丁 T1.39：被隐藏的会话 id 列表（仅影响列表可见性，不动后端数据）
+function readHiddenSessions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')
+    return Array.isArray(raw) ? raw.filter((id) => typeof id === 'string') : []
+  } catch { return [] }
+}
 
 /**
  * 全局应用状态（V1.1）。
@@ -44,6 +53,7 @@ export const useAppStore = defineStore('app', () => {
 
   // ------------------------------------------------------------ V1.2 状态
   const userProfile = ref(null) // 用户档案 { name, nickname, gender, avatar, birthday, age, signature }
+  const hiddenSessionIds = ref(readHiddenSessions()) // T1.39：从列表移除但保留聊天记录的会话
 
   let controller = null
   let noticeTimer = null
@@ -61,6 +71,18 @@ export const useAppStore = defineStore('app', () => {
     notice.value = text
     if (noticeTimer) clearTimeout(noticeTimer)
     noticeTimer = setTimeout(() => { notice.value = '' }, 3200)
+  }
+
+  // ------------------------------------------------------------ T1.39 会话隐藏
+  function isHidden(id) { return !!id && hiddenSessionIds.value.includes(id) }
+  function persistHidden() {
+    try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenSessionIds.value)) } catch { /* 隐私模式下忽略 */ }
+  }
+  function unhideSession(id) {
+    if (!isHidden(id)) return false
+    hiddenSessionIds.value = hiddenSessionIds.value.filter((item) => item !== id)
+    persistHidden()
+    return true
   }
 
   function setSession(id) {
@@ -196,6 +218,7 @@ export const useAppStore = defineStore('app', () => {
   async function selectSession(id) {
     if (!(await canLeave())) return
     clearLeaveGuard()
+    unhideSession(id) // T1.39：重新打开即恢复列表显示
     setSession(id)
     unread.value = { ...unread.value, [id]: 0 }
     activeNav.value = 'chat'
@@ -259,6 +282,7 @@ export const useAppStore = defineStore('app', () => {
     const res = await api.createSession({ profile_id: target || undefined })
     const data = res.data || {}
     const reused = Boolean(data.reused)
+    unhideSession(data.session_id) // T1.39：重新发起会话 = 取消隐藏，列表恢复
     setSession(data.session_id)
     personaId.value = data.persona_id || 'default'
     systemPrompt.value = data.system_prompt || ''
@@ -278,6 +302,30 @@ export const useAppStore = defineStore('app', () => {
     }
     await Promise.all([loadSessions(), loadSettings('session')])
     return { reused, sessionId: data.session_id }
+  }
+
+  /**
+   * V1.2 补丁 T1.39：隐藏当前会话（微信「不显示该聊天」语义）。
+   * 只从会话列表移除，不删除 / 修改任何聊天记录与后端会话数据；
+   * 隐藏状态存 localStorage，刷新后仍保持；在通讯录或「+」重新打开时自动恢复。
+   */
+  function hideCurrentSession() {
+    if (busy.value) { showNotice('请等待当前回复完成'); return false }
+    const id = sessionId.value
+    if (!id) return false
+    if (!isHidden(id)) {
+      hiddenSessionIds.value = [...hiddenSessionIds.value, id]
+      persistHidden()
+    }
+    setSession('')
+    messages.value = []
+    currentProfile.value = null
+    error.value = ''
+    activeNav.value = 'chat'
+    contentRoute.value = 'empty'
+    mobileView.value = 'list'
+    showNotice('已隐藏该会话，聊天记录保留；可在通讯录重新打开')
+    return true
   }
 
   // ------------------------------------------------------------ 伴侣 / 预设 / 配置
@@ -425,7 +473,11 @@ export const useAppStore = defineStore('app', () => {
       refreshStatus(), loadPersonas(), loadProfiles(), loadPresets(),
       loadSessions(), loadSettings('global'), loadUserProfile(),
     ])
-    if (sessionId.value) {
+    if (sessionId.value && isHidden(sessionId.value)) {
+      // T1.39：localStorage 里仍指向被隐藏会话时，不打开窗口，保持空态
+      setSession('')
+      contentRoute.value = 'empty'
+    } else if (sessionId.value) {
       try {
         await loadHistory()
         contentRoute.value = 'chat'
@@ -434,6 +486,9 @@ export const useAppStore = defineStore('app', () => {
         // 会话已失效（如清库）：静默新建，保证刷新后永远可用
         await newSession()
       }
+    } else if (hiddenSessionIds.value.length) {
+      // T1.39：存在被隐藏的会话时不自动重建默认会话，否则会把隐藏态冲掉
+      contentRoute.value = 'empty'
     } else {
       await newSession()
     }
@@ -457,5 +512,7 @@ export const useAppStore = defineStore('app', () => {
     createPreset, removePreset, restorePresets,
     // V1.2
     userProfile, loadUserProfile, saveUserProfile,
+    // V1.2 补丁 T1.39
+    hiddenSessionIds, isHidden, hideCurrentSession, unhideSession,
   }
 })

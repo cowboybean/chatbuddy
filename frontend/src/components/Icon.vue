@@ -93,6 +93,11 @@ const props = defineProps({
     <template v-else-if="name === 'folder'">
       <path d="M3.5 7.5h6l2 2h9v9a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 18.5v-11Z" />
     </template>
+    <template v-else-if="name === 'eye-off'">
+      <path d="M3 3l18 18" />
+      <path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 9 4.5 9 6 0 .8-1.1 2.3-2.8 3.6M6.3 7.7C4.3 9 3 10.8 3 12c0 1.5 4 6 9 6 1.3 0 2.5-.3 3.6-.8" />
+      <path d="M9.8 10.1a3 3 0 0 0 4.1 4.1" />
+    </template>
     <template v-else>
       <circle cx="12" cy="12" r="8.5" />
     </template>

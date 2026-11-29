@@ -8,9 +8,13 @@ import Avatar from './Avatar.vue'
 const store = useAppStore()
 const showCreateMenu = ref(false)
 
+// T1.39：隐藏的会话仍保留在 store.sessions 中（聊天记录不动），仅从列表移除
+const visible = computed(() => (store.sessions || []).filter((item) => !store.isHidden(item.id)))
+const hasSessions = computed(() => (store.sessions || []).length > 0)
+
 const filtered = computed(() => {
   const keyword = (store.searchQuery || '').trim().toLowerCase()
-  const list = store.sessions || []
+  const list = visible.value
   if (!keyword) return list
   return list.filter((item) =>
     [item.profile_name, item.title, item.last_message].some((value) =>
@@ -99,8 +103,8 @@ async function createWith(profileId) {
       </button>
 
       <div v-if="!filtered.length" class="wx-list-empty">
-        <p>{{ store.searchQuery ? '没有匹配的会话' : '还没有会话' }}</p>
-        <span v-if="!store.searchQuery">点击右上角 + 选择伴侣开始聊天</span>
+        <p>{{ store.searchQuery ? '没有匹配的会话' : hasSessions ? '暂无显示的会话' : '还没有会话' }}</p>
+        <span v-if="!store.searchQuery">点击右上角 + 或在通讯录选择伴侣，重新打开会话</span>
       </div>
     </div>
 
