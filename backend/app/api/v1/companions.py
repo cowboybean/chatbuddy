@@ -36,6 +36,7 @@ class ProfilePayload(BaseModel):
     relations: list[str] | None = None
     impression: str | None = None
     affinity: int | None = None
+    gender: str | None = None
     personality_id: str | None = None
     source: str | None = None
     preset_id: str | None = None

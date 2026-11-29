@@ -10,6 +10,7 @@
 - 两层配置（global / session 覆盖）、参数透传、会话列表
 - 删除伴侣时会话改挂默认伴侣、默认伴侣不可删
 - 梦境字段（impression）只预留不自动产出
+- V1.1.1 性别字段：枚举、预置带出、system_prompt 锚点、保密不写入、重启持久化
 - V1.0 接口兼容（/personas 由表驱动、/chat 兜底、统一错误码）
 界面相关条目（三栏 / 移动端 / 空态 / 重启不丢）由前端构建 + 人工验收补充。
 """
@@ -54,10 +55,14 @@ async def verify_restart(client: httpx.AsyncClient, profile_id: str, rec: Record
         f"name={profile.get('name')} affinity={profile.get('affinity')}",
     )
     sessions = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
+    profiles = (await client.get("/profiles")).json().get("data", {}).get("profiles", [])
+    known_ids = {p.get("id") for p in profiles}
+    # 不依赖某个样本伴侣恰好被会话绑定：校验所有会话的绑定都指向现存伴侣
+    # （删除伴侣后会话改挂默认伴侣，该不变量同样成立）
     rec.check(
         "重启后会话列表与绑定伴侣不丢（DoD ①）",
-        any(s.get("profile_id") == profile_id for s in sessions),
-        f"sessions={len(sessions)}",
+        bool(sessions) and all(s.get("profile_id") in known_ids for s in sessions),
+        f"sessions={len(sessions)} profiles={len(profiles)}",
     )
     cfg = (await client.get("/settings", params={"scope": "global"})).json().get("data", {})
     rec.check(
@@ -65,6 +70,11 @@ async def verify_restart(client: httpx.AsyncClient, profile_id: str, rec: Record
         isinstance(cfg.get("effective"), dict)
         and cfg.get("effective", {}).get("context_rounds", 0) > 0,
         f"effective={cfg.get('effective')}",
+    )
+    rec.check(
+        "重启后性别字段不丢（V1.1.1）",
+        profile.get("gender") in ("女", "男", "保密"),
+        f"gender={profile.get('gender')}",
     )
 
 
@@ -79,7 +89,7 @@ async def run(base: str, out: str) -> int:
         status = (await client.get("/status")).json().get("data", {})
         rec.check(
             "GET /status 返回默认伴侣信息（V1.1 扩展）",
-            bool(status.get("default_profile", {}).get("id")) and status.get("version") == "1.1.0",
+            bool(status.get("default_profile", {}).get("id")) and status.get("version") == "1.1.1",
             f"version={status.get('version')} default={status.get('default_profile', {}).get('name')}",
         )
 
@@ -103,6 +113,16 @@ async def run(base: str, out: str) -> int:
             len(compat) >= 4 and any(p["id"] == "default" for p in compat),
             f"count={len(compat)}",
         )
+        default_detail = (await client.get(
+            f"/profiles/{status.get('default_profile', {}).get('id')}"
+        )).json().get("data", {})
+        rec.check(
+            "默认伴侣性别为保密且 prompt 不含性别锚点（V1.1.1）",
+            default_detail.get("gender") == "保密"
+            and "女性伴侣" not in (default_detail.get("system_prompt") or "")
+            and "男性伴侣" not in (default_detail.get("system_prompt") or ""),
+            f"gender={default_detail.get('gender')}",
+        )
 
         # 3. 附近的人随机 3 个（同批不重复）
         nearby = (await client.get("/preset-companions/nearby", params={"count": 3})).json()
@@ -118,6 +138,11 @@ async def run(base: str, out: str) -> int:
             "附近的人二次请求仍返回 3 个",
             len(again.get("data", {}).get("companions", [])) == 3,
             f"ids={[c['id'] for c in again.get('data', {}).get('companions', [])]}",
+        )
+        rec.check(
+            "附近的人卡片带合法性别枚举（V1.1.1）",
+            all(c.get("gender") in ("女", "男", "保密") for c in companions),
+            f"genders={[c.get('gender') for c in companions]}",
         )
 
         # 4. 一键添加预置伴侣 + 幂等去重
@@ -136,13 +161,19 @@ async def run(base: str, out: str) -> int:
             and add2.get("data", {}).get("profile", {}).get("id") == preset_profile.get("id"),
             f"already_added={add2.get('data', {}).get('already_added')}",
         )
+        rec.check(
+            "一键添加预置伴侣带出种子性别（V1.1.1）",
+            preset_profile.get("gender") == companions[0].get("gender")
+            and preset_profile.get("gender") in ("女", "男", "保密"),
+            f"gender={preset_profile.get('gender')} seed={companions[0].get('gender')}",
+        )
 
         # 5. 手动添加伴侣（全字段）
         payload = {
             "name": "阿澈", "alias": "小澈", "avatar": "🌊",
             "tagline": "一个爱聊天的验收用伴侣", "call_me": "阿牛", "my_nickname": "小牛",
             "relations": ["朋友", "同学"], "impression": "喜欢把话说清楚",
-            "affinity": 72, "personality_id": "sweet", "source": "manual",
+            "affinity": 72, "gender": "女", "personality_id": "sweet", "source": "manual",
         }
         created = (await client.post("/profiles", json=payload)).json()
         profile = created.get("data", {})
@@ -158,6 +189,12 @@ async def run(base: str, out: str) -> int:
             "阿澈" in (profile.get("system_prompt") or "")
             and "甜心" in (profile.get("system_prompt") or ""),
             f"prompt_len={len(profile.get('system_prompt') or '')}",
+        )
+        rec.check(
+            "性别写入档案且编译进 system_prompt（V1.1.1 D4）",
+            profile.get("gender") == "女"
+            and "你是女性伴侣" in (profile.get("system_prompt") or ""),
+            f"gender={profile.get('gender')}",
         )
         rec.check(
             "梦境字段 impression 已预留（DoD ⑨）",
@@ -236,6 +273,7 @@ async def run(base: str, out: str) -> int:
         # 9. 编辑档案 + 同步会话 system_prompt
         updated = (await client.put(f"/profiles/{created_profile_id}", json={
             "alias": "澈澈", "affinity": 88, "relations": ["情侣", "朋友"],
+            "gender": "保密",
         })).json().get("data", {})
         hist2 = (await client.get(f"/session/{test_session_id}/history")).json().get("data", {})
         rec.check(
@@ -248,6 +286,13 @@ async def run(base: str, out: str) -> int:
             "档案编辑即时同步到绑定会话（D4 多轮一致）",
             "澈澈" in (hist2.get("system_prompt") or ""),
             f"prompt_tail={(hist2.get('system_prompt') or '')[-60:]}",
+        )
+        rec.check(
+            "性别改为保密后会话 prompt 移除性别锚点（V1.1.1）",
+            updated.get("gender") == "保密"
+            and "女性伴侣" not in (hist2.get("system_prompt") or "")
+            and "澈澈" in (hist2.get("system_prompt") or ""),
+            f"gender={updated.get('gender')}",
         )
 
         # 10. 会话列表含伴侣信息

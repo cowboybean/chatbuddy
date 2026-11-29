@@ -1,0 +1,111 @@
+{
+  "base": "http://127.0.0.1:8000/api/v1",
+  "turns": 20,
+  "timestamp": "2026-11-29 12:16:36",
+  "session_id": "sess_e76066a1b830477cab78cb43",
+  "results": [
+    {
+      "item": "GET /status 返回 idle",
+      "pass": true,
+      "detail": "status=idle"
+    },
+    {
+      "item": "/status 补齐 Q5 响应结构",
+      "pass": true,
+      "detail": "keys=['app', 'context', 'database', 'default_profile', 'lock', 'model', 'ollama', 'profile_count', 'status', 'version']"
+    },
+    {
+      "item": "Ollama 可达",
+      "pass": true,
+      "detail": "ollama=ready"
+    },
+    {
+      "item": "预设人设列表可用（Q6）",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "item": "POST /session/create",
+      "pass": true,
+      "detail": "session_id=sess_e76066a1b830477cab78cb43"
+    },
+    {
+      "item": "POST /chat 非流式兜底",
+      "pass": true,
+      "detail": "reply=[温和伴侣·第1轮·ctx2条] 关于「兜底通道测试」，我记住了我们的设定，接着"
+    },
+    {
+      "item": "SSE 事件含 meta/token/done",
+      "pass": true,
+      "detail": "events=['meta', 'token', 'done']"
+    },
+    {
+      "item": "SSE 逐字拼接出完整回复",
+      "pass": true,
+      "detail": "len=44"
+    },
+    {
+      "item": "SSE 首字延迟已统计",
+      "pass": true,
+      "detail": "first_token_ms=6.01"
+    },
+    {
+      "item": "锁忙立即拒绝 code=1001 / HTTP 423（Q2）",
+      "pass": true,
+      "detail": "http=423 code=1001 msg=正在生成中，请稍后再试"
+    },
+    {
+      "item": "推理结束锁释放回 idle",
+      "pass": true,
+      "detail": "status=idle"
+    },
+    {
+      "item": "人设绑定到当前会话",
+      "pass": true,
+      "detail": "persona_id=sweet"
+    },
+    {
+      "item": "切换人设后多轮回复均有效（Q6）",
+      "pass": true,
+      "detail": "valid=3/3, sweet_tag_hits=3/3 (mock 回显特征，真实模型不作硬断言)"
+    },
+    {
+      "item": "连续 20 轮无崩溃 / 无错误事件",
+      "pass": true,
+      "detail": "failures=0, avg=1838.2ms"
+    },
+    {
+      "item": "20 轮后服务仍存活且锁空闲",
+      "pass": true,
+      "detail": "status=idle"
+    },
+    {
+      "item": "会话历史可查且 user/assistant 成对（Q7）",
+      "pass": true,
+      "detail": "messages=52 pairs_ok=True"
+    },
+    {
+      "item": "4K 上下文裁剪配置生效（T1.3）",
+      "pass": true,
+      "detail": "context={'max_turns': 20, 'max_chars': 12000, 'num_ctx': 4096, 'history_count': 52, 'estimated_chars': 1511}"
+    },
+    {
+      "item": "长会话上下文受控在 4K 窗口内",
+      "pass": true,
+      "detail": "source=mock_echo, ctx_messages=42, limit=42"
+    },
+    {
+      "item": "未知会话返回统一 code=1004",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "空消息参数校验 code=1002",
+      "pass": true,
+      "detail": "code=1002"
+    }
+  ],
+  "passed": 20,
+  "total": 20,
+  "all_pass": true
+}

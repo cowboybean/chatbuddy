@@ -67,6 +67,7 @@ onMounted(refresh)
             <div class="nearby-name">
               <h4>{{ item.name }}</h4>
               <span class="tag-soft">{{ presetName(item.personality_id) }}</span>
+              <span v-if="item.gender && item.gender !== '保密'" class="tag-soft">{{ item.gender }}</span>
             </div>
             <span class="nearby-affinity"><Icon name="heart" :size="13" /> {{ item.affinity }}</span>
           </div>

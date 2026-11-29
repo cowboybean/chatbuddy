@@ -8,12 +8,13 @@ import Avatar from './Avatar.vue'
 /** 右侧内容区 · 伴侣详情面板（D 模块 / D4）：全字段查看与编辑。 */
 const store = useAppStore()
 const RELATIONS = ['情侣', '朋友', '同学', '同事', '邻居', '其他']
+const GENDERS = ['女', '男', '保密']
 const AVATARS = ['🙂', '🌿', '🌸', '🌙', '🍃', '✨', '🍊', '☕', '🧸', '🌊', '📖', '🎧', '🕊️', '🥂', '🐻', '🍡']
 
 const blank = () => ({
   name: '', alias: '', avatar: '🙂', tagline: '', call_me: '',
   my_nickname: '', relations: [], impression: '', affinity: 50,
-  personality_id: 'default',
+  gender: '保密', personality_id: 'default',
 })
 const form = ref(blank())
 const meta = ref({})
@@ -37,7 +38,7 @@ async function load() {
       tagline: p.tagline || '', call_me: p.call_me || '',
       my_nickname: p.my_nickname || '', relations: p.relations || [],
       impression: p.impression || '', affinity: p.affinity ?? 50,
-      personality_id: p.personality_id || 'default',
+      gender: p.gender || '保密', personality_id: p.personality_id || 'default',
     }
     meta.value = {
       created_at: p.created_at, updated_at: p.updated_at, source: p.source,
@@ -179,8 +180,14 @@ onUnmounted(() => store.clearLeaveGuard())
                 <span>我的昵称</span>
                 <input v-model="form.my_nickname" type="text" maxlength="30" placeholder="在 TA 这里的昵称" />
               </label>
-              <label class="form-field wide">
-                <span>一句话设定</span>
+          <label class="form-field">
+            <span>性别</span>
+            <select v-model="form.gender">
+              <option v-for="g in GENDERS" :key="g" :value="g">{{ g }}</option>
+            </select>
+          </label>
+          <label class="form-field wide">
+            <span>一句话设定</span>
                 <input v-model="form.tagline" type="text" maxlength="120" placeholder="用一句话描述这位伴侣" />
               </label>
               <label class="form-field wide">

@@ -5,6 +5,8 @@
 2. 写入 16 个只读预置伴侣种子；
 3. 无伴侣时创建「默认伴侣」，并把所有 profile_id 为空的旧会话挂到它；
 4. 建立 global 配置行（业务字段留空 = 不覆盖，沿用 config.py 默认值）。
+5. V1.1.1：按只读种子回填 preset_companions.gender（INSERT OR IGNORE 不会更新已有行）。
+6. V1.1.1：仅首次增列时，把已由预置库添加的伴侣按 preset_id 回填性别一次（此后用户可自由编辑，重启不覆盖）。
 
 所有步骤可重复执行；不改动 V1.0 四表已有列与数据。
 """
@@ -28,7 +30,7 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-async def migrate_v11(db: "Database") -> None:
+async def migrate_v11(db: "Database", *, gender_added: bool = False) -> None:
     now = _now()
     now_tuple = (now, now)
 
@@ -46,15 +48,29 @@ async def migrate_v11(db: "Database") -> None:
 
     # 2. 预置伴侣库（只读种子）
     for index, item in enumerate(PRESET_COMPANIONS, start=1):
+        gender = item.get("gender", "保密")
         await db.execute(
             "INSERT OR IGNORE INTO preset_companions "
-            "(id, name, avatar, tagline, personality_id, relations, impression, affinity, bio, sort) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, name, avatar, tagline, personality_id, relations, impression, affinity, "
+            " gender, bio, sort) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 item["id"], item["name"], item["avatar"], item["tagline"],
                 item["personality_id"], json.dumps(item["relations"], ensure_ascii=False),
-                item["impression"], item["affinity"], item["bio"], index,
+                item["impression"], item["affinity"], gender, item["bio"], index,
             ),
+        )
+        # V1.1.1：旧库已有种子行不会被 INSERT OR IGNORE 覆盖，按事实源幂等回填性别
+        await db.execute(
+            "UPDATE preset_companions SET gender = ? WHERE id = ?", (gender, item["id"])
+        )
+
+    # 2.5 V1.1.1：仅首次增列时一次性回填已添加伴侣的性别，之后不再覆盖用户编辑
+    if gender_added:
+        await db.execute(
+            "UPDATE profiles SET gender = COALESCE("
+            "(SELECT gender FROM preset_companions WHERE id = profiles.preset_id), '保密') "
+            "WHERE preset_id IS NOT NULL AND TRIM(preset_id) != ''"
         )
 
     # 3. 默认伴侣 + 旧会话归并
@@ -73,15 +89,15 @@ async def migrate_v11(db: "Database") -> None:
             await db.execute(
                 "INSERT INTO profiles "
                 "(id, name, alias, avatar, tagline, call_me, my_nickname, relations, "
-                " impression, affinity, personality_id, source, preset_id, is_default, "
+                " impression, affinity, gender, personality_id, source, preset_id, is_default, "
                 " created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?, ?)",
                 (
                     DEFAULT_PROFILE_ID, p["name"], p["alias"], p["avatar"], p["tagline"],
                     p["call_me"], p["my_nickname"],
                     json.dumps(p["relations"], ensure_ascii=False),
-                    p["impression"], p["affinity"], p["personality_id"], p["source"],
-                    *now_tuple,
+                    p["impression"], p["affinity"], p.get("gender", "保密"),
+                    p["personality_id"], p["source"], *now_tuple,
                 ),
             )
             default_row = {"id": DEFAULT_PROFILE_ID}
@@ -100,4 +116,4 @@ async def migrate_v11(db: "Database") -> None:
         "VALUES ('global', '', 1, ?)",
         (now,),
     )
-    logger.info(f"[migrate] V1.1 ready: default_profile={default_id}")
+    logger.info(f"[migrate] V1.1.1 ready: default_profile={default_id} gender=保密")

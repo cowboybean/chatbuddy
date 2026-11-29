@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     relations       TEXT NOT NULL DEFAULT '[]',
     impression      TEXT NOT NULL DEFAULT '',
     affinity        INTEGER NOT NULL DEFAULT 50,
+    gender          TEXT NOT NULL DEFAULT '保密',
     personality_id  TEXT NOT NULL DEFAULT 'default',
     source          TEXT NOT NULL DEFAULT 'manual',
     preset_id       TEXT,
@@ -125,6 +126,7 @@ CREATE TABLE IF NOT EXISTS preset_companions (
     relations       TEXT NOT NULL DEFAULT '[]',
     impression      TEXT NOT NULL DEFAULT '',
     affinity        INTEGER NOT NULL DEFAULT 50,
+    gender          TEXT NOT NULL DEFAULT '保密',
     bio             TEXT NOT NULL DEFAULT '',
     sort            INTEGER NOT NULL DEFAULT 0
 );
@@ -198,12 +200,18 @@ class Database:
         await self._conn.executescript(SCHEMA_SQL)
         # sessions.profile_id 统一走增列，保证新库 / V1.0 旧库路径一致
         await self._ensure_column("sessions", "profile_id", "TEXT")
+        # V1.1.1：性别字段（女 / 男 / 保密，默认保密），新旧库路径一致
+        gender_added = await self._ensure_column(
+            "profiles", "gender", "TEXT NOT NULL DEFAULT '保密'"
+        )
+        await self._ensure_column("preset_companions", "gender", "TEXT NOT NULL DEFAULT '保密'")
         await self._conn.commit()
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
+        # gender_added 仅首次增列为 True：种子性别回填后，再把已添加伴侣按 preset_id 回填一次
         from app.profile.migration import migrate_v11
 
-        await migrate_v11(self)
+        await migrate_v11(self, gender_added=gender_added)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:

@@ -20,7 +20,7 @@ from typing import Any
 from loguru import logger
 
 from app.config import settings
-from app.profile.seeds import BUILTIN_PERSONAS, RELATION_OPTIONS
+from app.profile.seeds import BUILTIN_PERSONAS, GENDER_OPTIONS, RELATION_OPTIONS
 from app.utils.exceptions import BadRequestError, NotFoundError
 
 
@@ -58,6 +58,12 @@ def _affinity(value: Any) -> int:
     return max(0, min(100, number))
 
 
+def _gender(value: Any) -> str:
+    """V1.1.1：性别取值白名单，非法 / 空值一律回退「保密」。"""
+    text = _text(value, 8)
+    return text if text in GENDER_OPTIONS else "保密"
+
+
 def compile_system_prompt(profile: dict[str, Any], preset: dict[str, Any] | None) -> str:
     """把伴侣档案编译进 system_prompt（D4）。
 
@@ -76,8 +82,12 @@ def compile_system_prompt(profile: dict[str, Any], preset: dict[str, Any] | None
         relations = _relations(relations)
     impression = profile.get("impression") or ""
     affinity = _affinity(profile.get("affinity"))
+    gender = _gender(profile.get("gender"))
 
     bits = [f"你的名字是{name}" + (f"，备注名是「{alias}」" if alias else "")]
+    if gender != "保密":
+        # V1.1.1：仅非保密值写入性别锚点，避免模型在自称 / 第三人称上混用他 / 她
+        bits.append(f"你是{gender}性伴侣，请在自称与第三人称上保持一致")
     if call_me:
         bits.append(f"你称呼用户为「{call_me}」")
     if my_nickname:
@@ -120,6 +130,7 @@ class CompanionService:
         item["relations"] = _relations(row.get("relations"))
         item["is_default"] = bool(row.get("is_default"))
         item["affinity"] = _affinity(row.get("affinity"))
+        item["gender"] = _gender(row.get("gender"))
         return item
 
     async def list_profiles(self) -> list[dict[str, Any]]:
@@ -164,6 +175,8 @@ class CompanionService:
             result["relations"] = _relations(data.get("relations"))
         if not partial or "affinity" in data:
             result["affinity"] = _affinity(data.get("affinity"))
+        if not partial or "gender" in data:
+            result["gender"] = _gender(data.get("gender"))
         if not partial or "personality_id" in data:
             pid = _text(data.get("personality_id"), 50) or "default"
             preset = await self._preset_row(pid)
@@ -183,15 +196,15 @@ class CompanionService:
         await self.db.execute(
             "INSERT INTO profiles "
             "(id, name, alias, avatar, tagline, call_me, my_nickname, relations, "
-            " impression, affinity, personality_id, source, preset_id, is_default, "
+            " impression, affinity, gender, personality_id, source, preset_id, is_default, "
             " created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
             (
                 profile_id, values["name"], values["alias"], values["avatar"] or "🙂",
                 values["tagline"], values["call_me"], values["my_nickname"],
                 json.dumps(values["relations"], ensure_ascii=False),
-                values["impression"], values["affinity"], values["personality_id"],
-                source, preset_id, now, now,
+                values["impression"], values["affinity"], values["gender"],
+                values["personality_id"], source, preset_id, now, now,
             ),
         )
         logger.info(f"[profile] created: {profile_id} name={values['name']} source={source}")
@@ -379,6 +392,7 @@ class CompanionService:
         item = dict(row)
         item["relations"] = _relations(row.get("relations"))
         item["affinity"] = _affinity(row.get("affinity"))
+        item["gender"] = _gender(row.get("gender"))
         return item
 
     async def nearby(self, count: int = 3) -> list[dict[str, Any]]:
@@ -413,6 +427,7 @@ class CompanionService:
             "personality_id": row["personality_id"],
             "relations": _relations(row.get("relations")),
             "impression": row["impression"], "affinity": row["affinity"],
+            "gender": _gender(row.get("gender")),
             "source": "preset", "preset_id": preset_id,
         }
         return await self.create_profile(data), False

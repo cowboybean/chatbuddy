@@ -6,12 +6,13 @@ import Icon from './Icon.vue'
 /** 右侧内容区 · 添加伴侣表单（E 模块 / T1.24）：基础信息 + 初始人物性格。 */
 const store = useAppStore()
 const RELATIONS = ['情侣', '朋友', '同学', '同事', '邻居', '其他']
+const GENDERS = ['女', '男', '保密']
 const AVATARS = ['🙂', '🌿', '🌸', '🌙', '🍃', '✨', '🍊', '☕', '🧸', '🌊', '📖', '🎧', '🕊️', '🥂', '🐻', '🍡']
 
 const form = ref({
   name: '', alias: '', avatar: '🙂', tagline: '', call_me: '',
   my_nickname: '', relations: ['朋友'], impression: '', affinity: 50,
-  personality_id: 'default', source: 'manual',
+  gender: '保密', personality_id: 'default', source: 'manual',
 })
 const submitting = ref(false)
 const valid = computed(() => (form.value.name || '').trim().length > 0)
@@ -86,6 +87,12 @@ function cancel() { store.switchNav('contacts'); store.contentRoute = 'empty' }
           <label class="form-field">
             <span>我的昵称</span>
             <input v-model="form.my_nickname" type="text" maxlength="30" placeholder="可选" />
+          </label>
+          <label class="form-field">
+            <span>性别</span>
+            <select v-model="form.gender">
+              <option v-for="g in GENDERS" :key="g" :value="g">{{ g }}</option>
+            </select>
           </label>
           <label class="form-field wide">
             <span>一句话设定</span>
