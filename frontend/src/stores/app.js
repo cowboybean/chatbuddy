@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import * as api from '../api'
 
 const SESSION_KEY = 'chatbuddy.session_id'
@@ -357,15 +357,19 @@ export const useAppStore = defineStore('app', () => {
       id: `u-${Date.now()}`, role: 'user', content,
       createdAt: new Date().toISOString(), pending: false,
     })
-    const assistant = {
+    // V1.2 修复（T1.35）：必须用 reactive 包装后再 push。普通对象 push 进 ref 数组后，
+    // 数组里读到的是 Vue 代理，后续对原始对象的修改不会触发依赖更新，rendered computed
+    // 一直返回缓存 → 界面永久卡在「正在输入」，即使后端已把回复落库。
+    const assistant = reactive({
       id: `a-${Date.now()}`, role: 'assistant', content: '',
       createdAt: new Date().toISOString(), pending: true,
-    }
+    })
     messages.value.push(assistant)
 
     busy.value = true
     streaming.value = true
     controller = new AbortController()
+    let streamDone = false
 
     try {
       await api.chatStream(
@@ -373,6 +377,7 @@ export const useAppStore = defineStore('app', () => {
         {
           onToken: (token) => { assistant.content += token; assistant.pending = false },
           onDone: (data) => {
+            streamDone = true
             if (data.reply) assistant.content = data.reply
             assistant.pending = false
             if (data.turn) turnCount.value = data.turn
@@ -397,9 +402,21 @@ export const useAppStore = defineStore('app', () => {
       busy.value = false
       streaming.value = false
       controller = null
+      // V1.2 修复（T1.35）：流式完成后以数据库为准回填一次，清除临时气泡，
+      // 保证聊天面板与会话列表一致；仅确认收到 done（后端已落库）时执行，
+      // 错误路径仍保留本地错误提示，避免冲掉用户刚发的消息。
+      if (streamDone) {
+        try { await loadHistory() } catch { /* 保留已渲染的回复 */ }
+      }
       await Promise.all([refreshStatus(), loadSessions()])
     }
   }
+
+  // 兜底：生成结束后若仍残留 pending 占位（如 SSE 断流 / 未知异常），
+  // 自动与数据库对账，避免「正在输入」永久卡住。
+  watch([busy, () => messages.value.some((m) => m.pending)], ([isBusy, hasPending]) => {
+    if (!isBusy && hasPending) loadHistory().catch(() => {})
+  })
 
   function stop() { if (controller) controller.abort() }
 
