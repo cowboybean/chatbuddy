@@ -93,6 +93,22 @@ function insertEmoji(emoji) {
 watch(() => store.messages.length, scrollToBottom)
 watch(() => store.messages[store.messages.length - 1]?.content, scrollToBottom)
 watch(draft, autoResize)
+
+// V1.2 补丁：伴侣回复完成后把焦点交还输入框（busy 由 true→false，输入框刚解除 disabled）。
+// 覆盖流式完成、停止生成、非流式三种结束路径；仅在聊天面板可见时聚焦，
+// 避免窄屏切到列表或切换到其它视图时抢焦点 / 唤起软键盘。
+watch(
+  () => store.busy,
+  (isBusy, wasBusy) => {
+    if (!wasBusy || isBusy) return
+    nextTick(() => {
+      const el = inputEl.value
+      if (!el || el.disabled || el.offsetParent === null) return
+      el.focus()
+      autoResize()
+    })
+  },
+)
 </script>
 
 <template>
