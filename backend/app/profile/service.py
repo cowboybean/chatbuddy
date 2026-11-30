@@ -281,74 +281,55 @@ class CompanionService:
         return await self.get_profile(profile_id)
 
     async def delete_profile(self, profile_id: str) -> dict[str, Any]:
+        """删除伴侣，并一并删除该伴侣关联的会话与全部聊天记录。
+
+        2026-11-30 用户要求：删除伴侣时聊天记录一起删除。此前 V1.2（D9）口径是
+        「会话并入默认伴侣、消息保留」，本次改为级联清除。默认伴侣仍不可删除。
+        响应保留 merged_into / moved_messages 字段（值为 null / 0，兼容旧前端），
+        新增 deleted_sessions / deleted_messages 反映实际清除量。
+        """
         current = await self._profile_row(profile_id)
         if current.get("is_default"):
             raise BadRequestError("默认伴侣不可删除")
         default = await self.get_default_profile()
-        preset = await self._preset_row(default["personality_id"])
-        prompt = compile_system_prompt(default, preset, await self._user_row())
-        default_session = await self.db.fetch_one(
-            "SELECT id, updated_at FROM sessions WHERE profile_id = ? AND status = 'active' "
-            "ORDER BY updated_at DESC LIMIT 1",
-            (default["id"],),
-        )
-        merged_into: str | None = None
-        moved_messages = 0
+
+        # 凡绑定该伴侣的会话（含非 active）全部清除；各 execute 内部各自 commit。
         rows = await self.db.fetch_all(
-            "SELECT id FROM sessions WHERE profile_id = ? AND status = 'active'",
-            (profile_id,),
+            "SELECT id FROM sessions WHERE profile_id = ?", (profile_id,)
         )
-        now = _now()
+        deleted_sessions = 0
+        deleted_messages = 0
+        deleted_session_ids: list[str] = []
         for row in rows:
-            if default_session is None:
-                # 默认伴侣尚无会话：直接改挂（D2 既有口径），不删除消息
-                await self.db.execute(
-                    "UPDATE sessions SET profile_id = ?, system_prompt = ?, updated_at = ? "
-                    "WHERE id = ?",
-                    (default["id"], prompt, now, row["id"]),
-                )
-                default_session = {"id": row["id"], "updated_at": now}
-                merged_into = row["id"]
-                continue
-            # V1.2（D9 一对一）：默认伴侣已有会话时，把被删伴侣会话的消息并入该会话，
-            # 消息不删除；原会话记录与其会话级配置移除
+            sid = row["id"]
+            deleted_session_ids.append(sid)
             count_row = await self.db.fetch_one(
-                "SELECT COUNT(*) AS n FROM messages WHERE session_id = ?", (row["id"],)
+                "SELECT COUNT(*) AS n FROM messages WHERE session_id = ?", (sid,)
             )
-            moved_messages += int((count_row or {}).get("n") or 0)
+            deleted_messages += int((count_row or {}).get("n") or 0)
+            # 先清会话级配置与多模态记录（image/audio 对 session 是 ON DELETE SET NULL，
+            # 不显式删会残留孤儿行），再删消息与会话
             await self.db.execute(
-                "UPDATE messages SET session_id = ? WHERE session_id = ?",
-                (default_session["id"], row["id"]),
+                "DELETE FROM settings WHERE scope = 'session' AND session_id = ?", (sid,)
             )
-            await self.db.execute(
-                "UPDATE image_records SET session_id = ? WHERE session_id = ?",
-                (default_session["id"], row["id"]),
-            )
-            await self.db.execute(
-                "UPDATE audio_records SET session_id = ? WHERE session_id = ?",
-                (default_session["id"], row["id"]),
-            )
-            await self.db.execute(
-                "DELETE FROM settings WHERE scope = 'session' AND session_id = ?",
-                (row["id"],),
-            )
-            await self.db.execute("DELETE FROM sessions WHERE id = ?", (row["id"],))
-            merged_into = default_session["id"]
-        if rows and merged_into:
-            # 承接会话统一刷新 system_prompt 与 updated_at（消息刚并入，列表排序应提前）
-            await self.db.execute(
-                "UPDATE sessions SET system_prompt = ?, updated_at = ? WHERE id = ?",
-                (prompt, now, merged_into),
-            )
+            await self.db.execute("DELETE FROM image_records WHERE session_id = ?", (sid,))
+            await self.db.execute("DELETE FROM audio_records WHERE session_id = ?", (sid,))
+            await self.db.execute("DELETE FROM messages WHERE session_id = ?", (sid,))
+            await self.db.execute("DELETE FROM sessions WHERE id = ?", (sid,))
+            deleted_sessions += 1
+
         await self.db.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
         await self.db.execute("DELETE FROM settings WHERE profile_id = ?", (profile_id,))
         logger.info(
-            f"[profile] deleted: {profile_id}, sessions merged into {merged_into}, "
-            f"moved_messages={moved_messages}"
+            f"[profile] deleted: {profile_id}, sessions deleted={deleted_sessions}, "
+            f"messages deleted={deleted_messages} (chat history purged per user request)"
         )
         return {
             "id": profile_id, "rebound_to": default["id"],
-            "merged_into": merged_into, "moved_messages": moved_messages,
+            # 兼容字段：不再并入默认伴侣，故为 null / 0
+            "merged_into": None, "moved_messages": 0,
+            "deleted_sessions": deleted_sessions, "deleted_messages": deleted_messages,
+            "deleted_session_ids": deleted_session_ids,
         }
 
     async def compile_prompt(self, profile_id: str) -> tuple[str, str]:

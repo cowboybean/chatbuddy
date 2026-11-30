@@ -337,7 +337,7 @@ async def run(base: str, out: str) -> int:
             f"count={len(reset.get('data', {}).get('presets', []))}",
         )
 
-        # 12. 删除伴侣：V1.2 起关联会话并入默认伴侣的现有会话（消息不丢、每伴侣恒 1 条）；默认伴侣不可删
+        # 12. 删除伴侣：2026-11-30 起关联会话与聊天记录一并删除（不再并入默认伴侣）；默认伴侣不可删
         default_id = status.get("default_profile", {}).get("id")
         del_default = (await client.delete(f"/profiles/{default_id}")).json()
         rec.check(
@@ -347,20 +347,33 @@ async def run(base: str, out: str) -> int:
         )
         sessions_before = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
         default_sessions = [s for s in sessions_before if s.get("profile_id") == default_id]
-        default_session_id = default_sessions[0]["id"] if default_sessions else test_session_id
-        test_session_id = default_session_id
+        default_session_id = default_sessions[0]["id"] if default_sessions else ""
         deleted = (await client.delete(f"/profiles/{created_profile_id}")).json()
-        rebound = (await client.get(f"/session/{test_session_id}/history")).json().get("data", {})
+        del_data = deleted.get("data", {})
         sessions_after = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
+        old_session_after = (await client.get(f"/session/{test_session_id}/history")).json()
         rec.check(
-            "删除伴侣后关联会话并入默认伴侣（V1.2 口径，消息保留）",
+            "删除伴侣后其会话与消息一并删除（2026-11-30 口径，消息不保留）",
             deleted.get("code") == 0
-            and deleted.get("data", {}).get("merged_into") == default_session_id
-            and rebound.get("profile_id") == default_id
-            and sum(1 for s in sessions_after if s.get("profile_id") == default_id) == 1
-            and any(m.get("content") == "两层配置与档案一致性验证" for m in rebound.get("messages", [])),
-            f"merged_into={deleted.get('data', {}).get('merged_into')} moved={deleted.get('data', {}).get('moved_messages')}",
+            and del_data.get("merged_into") is None
+            and del_data.get("deleted_sessions", 0) >= 1
+            and del_data.get("deleted_messages", 0) >= 1
+            and not any(s.get("profile_id") == created_profile_id for s in sessions_after)
+            and old_session_after.get("code") == 1004,
+            f"deleted_sessions={del_data.get('deleted_sessions')} deleted_messages={del_data.get('deleted_messages')} old_code={old_session_after.get('code')}",
         )
+        if default_session_id:
+            rebound = (await client.get(f"/session/{default_session_id}/history")).json().get("data", {})
+            rec.check(
+                "被删伴侣的消息不再出现在默认伴侣会话",
+                not any(m.get("content") == "两层配置与档案一致性验证" for m in rebound.get("messages", [])),
+                f"messages={len(rebound.get('messages', []))}",
+            )
+        # 2026-11-30：删除伴侣后其会话已一并清除；若默认伴侣无会话则新建一个供后续兜底测试
+        if not default_session_id:
+            fresh = (await client.post("/session/create", json={"profile_id": default_id})).json()
+            default_session_id = fresh.get("data", {}).get("session_id", "")
+        test_session_id = default_session_id
 
         # 13. V1.0 接口兼容（/chat 兜底 + 统一错误码）
         fallback = (await client.post("/chat", json={

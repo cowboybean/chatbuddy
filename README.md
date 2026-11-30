@@ -1,7 +1,7 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
 > 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
-> 当前版本：**V1.3 设置页动态模型选择** · `v1.3.0`（基于 V1.2 / `v1.2.0`）
+> 当前版本：**V1.3.1 删除伴侣时聊天记录一并删除** · `v1.3.1`（基于 V1.3 / `v1.3.0`）
 
 本地运行的 AI 伴侣 H5 应用：Ollama 提供本地大模型中文对话（默认 Qwen3.6-35B-A3B IQ2_M，可在设置页动态切换），FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」；V1.3 新增设置页动态模型选择（Ollama 已导入模型下拉即时切换、落库持久化、一键回退）。
 
@@ -77,6 +77,20 @@ build_web.bat
 - `setup_ollama.bat` 使用官方 Windows **zip 便携版**解压到 `tools/ollama/`，**不要运行 `OllamaSetup.exe`**（安装版会写入 C 盘用户目录）。
 - `models/`、`tools/ollama/`、`tools/*.zip` 均已 gitignore，不进版本库。
 - 若本机已存在系统级 Ollama，脚本会复用其二进制，但模型依旧写入工程目录。
+
+---
+
+## V1.3.1 删除伴侣时聊天记录一并删除（2026-11-30）
+
+推翻 V1.2（D9）「删除伴侣时消息并入默认伴侣、消息保留」的口径：删除伴侣时，其绑定的全部会话与聊天记录一并清除，不再并入默认伴侣；默认伴侣仍不可删，会话创建幂等不变。
+
+|层|实现|
+|---|---|
+|后端|`profile/service.py` 的 `delete_profile` 重写：逐会话删 settings(scope=session) / image_records / audio_records / messages / sessions，再删 profiles 与该伴侣 settings。`DELETE /profiles/{id}` 响应保留 `merged_into`/`moved_messages`（null/0），新增 `deleted_sessions`/`deleted_messages`/`deleted_session_ids`|
+|前端|删除确认文案「其所有聊天记录会被一并删除，且无法恢复」；删除后当前会话若在已删列表则清空并回到空态，提示清除的消息数|
+|不可恢复|物理删除，无回收站；依赖前端二次确认提示|
+
+验证：真实库临时伴侣端到端（消息清除、默认伴侣不变、history=1004）、隔离库 v11_smoke 31/31 + v12_smoke 18/18；未重跑 m1_smoke 20/20（该脚本不含删除伴侣断言）。既有接口只增不改，错误码不变。
 
 ---
 

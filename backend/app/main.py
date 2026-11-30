@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="chatbuddy API",
-    description="本地 AI 伴侣 H5 应用 · V1.3 设置页动态模型选择（兼容 V1.2 用户档案）",
+    description="本地 AI 伴侣 H5 应用 · V1.3.1 删除伴侣时聊天记录一并删除（兼容 V1.3 动态模型选择）",
     version=settings.APP_VERSION,
     lifespan=lifespan,
     docs_url="/docs",

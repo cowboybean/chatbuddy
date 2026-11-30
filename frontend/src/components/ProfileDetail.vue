@@ -89,7 +89,7 @@ function revert() {
 
 async function remove() {
   if (isDefault.value) { store.showNotice('默认伴侣不可删除'); return }
-  if (!window.confirm('确定删除这位伴侣吗？其关联会话会转交给默认伴侣（消息不会删除）。')) return
+  if (!window.confirm('确定删除这位伴侣吗？其所有聊天记录会被一并删除，且无法恢复。')) return
   try {
     await store.removeProfile(store.selectedProfileId)
   } catch (err) {

@@ -125,9 +125,12 @@ async def run(base: str, out: str) -> int:
     async with httpx.AsyncClient(base_url=base, timeout=httpx.Timeout(30.0, read=180.0)) as client:
         # 1. /status 扩展 user + 版本
         status = (await client.get("/status")).json().get("data", {})
+        version_ok = tuple(
+            int(part) for part in str(status.get("version", "0")).split(".")[:3]
+        ) >= (1, 2, 0)
         rec.check(
-            "GET /status 版本 1.2.0 且含 user 简要信息（DoD ③ / D7）",
-            status.get("version") == "1.2.0"
+            "GET /status 版本 >= 1.2.0 且含 user 简要信息（DoD ③ / D7）",
+            version_ok
             and all(k in (status.get("user") or {}) for k in ("name", "avatar", "nickname")),
             f"version={status.get('version')} user={status.get('user')}",
         )
@@ -228,11 +231,15 @@ async def run(base: str, out: str) -> int:
             f"first={first.get('data', {}).get('session_id')} reused={second.get('data', {}).get('reused')}",
         )
         implicit = (await client.post("/session/create", json={})).json()
+        implicit2 = (await client.post("/session/create", json={})).json()
+        # 干净库首次隐式创建 reused=false，第二次复用 reused=true；重启后已有会话则两次均 true
         rec.check(
             "不传 profile_id 按默认伴侣同样幂等（D9）",
-            implicit.get("data", {}).get("reused") is True
-            and implicit.get("data", {}).get("profile_id") == default_id,
-            f"profile={implicit.get('data', {}).get('profile_id')} reused={implicit.get('data', {}).get('reused')}",
+            implicit.get("data", {}).get("profile_id") == default_id
+            and implicit2.get("data", {}).get("profile_id") == default_id
+            and implicit2.get("data", {}).get("session_id") == implicit.get("data", {}).get("session_id")
+            and implicit2.get("data", {}).get("reused") is True,
+            f"profile={implicit.get('data', {}).get('profile_id')} reused={implicit.get('data', {}).get('reused')}/{implicit2.get('data', {}).get('reused')}",
         )
         sessions = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
         counts: dict[str, int] = {}
@@ -269,34 +276,36 @@ async def run(base: str, out: str) -> int:
             f"persona={compat_hist.get('persona_id')} reused={compat.get('data', {}).get('reused')}",
         )
 
-        # 10. 删除伴侣：会话并入默认伴侣会话，消息不丢
+        # 10. 删除伴侣：会话与聊天记录一并删除（2026-11-30 口径，不再并入默认伴侣）
         await client.post("/chat", json={"session_id": first.get("data", {}).get("session_id"), "message": "并入前的一条消息"})
         default_sessions_before = [s for s in sessions if s.get("profile_id") == default_id]
-        default_session_id = default_sessions_before[0]["id"] if default_sessions_before else first.get("data", {}).get("session_id")
-        before_count = len((await client.get(f"/session/{default_session_id}/history")).json().get("data", {}).get("messages", []))
+        default_session_id = default_sessions_before[0]["id"] if default_sessions_before else ""
+        before_count = len((await client.get(f"/session/{default_session_id}/history")).json().get("data", {}).get("messages", [])) if default_session_id else 0
         deleted = (await client.delete(f"/profiles/{created_profile_id}")).json()
-        after_messages = (await client.get(f"/session/{default_session_id}/history")).json().get("data", {}).get("messages", [])
+        del_data = deleted.get("data", {})
+        after_messages = (await client.get(f"/session/{default_session_id}/history")).json().get("data", {}).get("messages", []) if default_session_id else []
         sessions_after = (await client.get("/sessions")).json().get("data", {}).get("sessions", [])
         old_session = (await client.get(f"/session/{first.get('data', {}).get('session_id')}/history")).json()
         rec.check(
-            "删除伴侣后会话并入默认伴侣会话且每伴侣仍恒 1 条（D9 收敛口径）",
-            deleted.get("code") == 0 and deleted.get("data", {}).get("merged_into") == default_session_id
-            and sum(1 for s in sessions_after if s.get("profile_id") == default_id) == 1
-            and not any(s.get("profile_id") == created_profile_id for s in sessions_after),
-            f"merged_into={deleted.get('data', {}).get('merged_into')} moved={deleted.get('data', {}).get('moved_messages')}",
+            "删除伴侣后其会话消失且每伴侣仍恒 1 条（2026-11-30 口径）",
+            deleted.get("code") == 0
+            and del_data.get("merged_into") is None
+            and del_data.get("deleted_sessions", 0) >= 1
+            and not any(s.get("profile_id") == created_profile_id for s in sessions_after)
+            and old_session.get("code") == 1004,
+            f"deleted_sessions={del_data.get('deleted_sessions')} deleted_messages={del_data.get('deleted_messages')} old_code={old_session.get('code')}",
         )
         rec.check(
-            "并入后消息不丢且原会话不再存在（D2 消息不删除）",
-            len(after_messages) >= before_count + 2
-            and any("并入前的一条消息" in m.get("content", "") for m in after_messages)
-            and old_session.get("code") == 1004,
-            f"before={before_count} after={len(after_messages)} old_code={old_session.get('code')}",
+            "被删伴侣消息不进入默认伴侣会话（消息随会话删除）",
+            len(after_messages) == before_count
+            and not any("并入前的一条消息" in m.get("content", "") for m in after_messages),
+            f"before={before_count} after={len(after_messages)}",
         )
         pairs_ok = len(after_messages) % 2 == 0 and all(
             after_messages[i]["role"] == "user" and after_messages[i + 1]["role"] == "assistant"
             for i in range(0, len(after_messages), 2)
         )
-        rec.check("并入后历史 user/assistant 仍成对", pairs_ok, f"messages={len(after_messages)}")
+        rec.check("默认伴侣历史 user/assistant 仍成对", pairs_ok, f"messages={len(after_messages)}")
 
         birthday = "1990-03-15"
         await client.put(f"/profiles/{default_id}", json={"birthday": birthday})

@@ -405,18 +405,20 @@ export const useAppStore = defineStore('app', () => {
     if (busy.value) { showNotice('请等待当前回复完成'); return }
     const res = await api.deleteProfile(id)
     clearLeaveGuard()
+    const deletedIds = res.data?.deleted_session_ids || []
     await Promise.all([loadProfiles(), loadSessions()])
     contentRoute.value = 'empty'
     selectedProfileId.value = ''
-    // V1.2：被删伴侣的会话已并入默认伴侣会话（merged_into）；若当前正停在被删会话，切到承接会话
-    const mergedInto = res.data?.merged_into || ''
-    const currentStillExists = sessions.value.some((s) => s.id === sessionId.value)
-    if (mergedInto && !currentStillExists) {
-      await selectSession(mergedInto)
-    } else if (sessionId.value) {
+    // 2026-11-30：删除伴侣时其会话与聊天记录一并删除。若当前正停在已删会话，清空并回到空态。
+    if (deletedIds.includes(sessionId.value)) {
+      sessionId.value = ''
+      localStorage.removeItem(SESSION_KEY)
+      messages.value = []
+    } else if (sessionId.value && sessions.value.some((s) => s.id === sessionId.value)) {
       try { await loadHistory() } catch { /* 会话可能被清理 */ }
     }
-    showNotice('已删除伴侣，关联会话已转交默认伴侣（消息保留）')
+    const purged = res.data?.deleted_messages ?? 0
+    showNotice(`已删除伴侣及其聊天记录（清除 ${purged} 条消息）`)
   }
 
   async function addFromPreset(id) {
