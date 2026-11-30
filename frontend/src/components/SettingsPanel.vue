@@ -16,6 +16,20 @@ const fields = ref({
   context_rounds: '', max_chars: '', stream_enabled: true,
 })
 const saving = ref(false)
+const selectedModel = ref('')
+function formatSize(bytes) {
+  const n = Number(bytes) || 0
+  if (!n) return '—'
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${Math.round(n / 1024 ** 2)} MB`
+}
+async function applyModel() {
+  if (!selectedModel.value || selectedModel.value === store.model) return
+  try {
+    await store.switchModel(selectedModel.value)
+  } catch (err) {
+    store.showNotice(err.message || '切换失败')
+  }
+}
 const newPreset = ref({ name: '', description: '', system_prompt: '' })
 const showPresetForm = ref(false)
 
@@ -136,7 +150,13 @@ function goChat() { store.openChat() }
 // 用户档案在别处（如左上角头像）更新时同步回填
 watch(() => store.userProfile, fillUser, { deep: true })
 watch(() => store.settingsData, fill, { deep: true })
-onMounted(async () => { await store.loadSettings('global'); fill(); fillUser() })
+watch(() => store.model, (v) => { if (!selectedModel.value && v) selectedModel.value = v })
+onMounted(async () => {
+  await Promise.all([store.loadSettings('global'), store.loadModels()])
+  fill()
+  fillUser()
+  selectedModel.value = store.model || ''
+})
 </script>
 
 <template>
@@ -222,6 +242,39 @@ onMounted(async () => { await store.loadSettings('global'); fill(); fillUser() }
           <div><span>Ollama</span><b>{{ store.ollama === 'ready' ? '模型就绪' : store.ollama }}</b></div>
           <div><span>任务锁</span><b>{{ store.status }}</b></div>
         </div>
+      </section>
+
+      <!-- 动态模型选择（2026-11-30） -->
+      <section class="detail-section">
+        <h4>推理模型 <small>从 Ollama 已导入模型中选择，即时生效、无需重启</small></h4>
+        <div class="readonly-grid">
+          <div><span>当前生效</span><b>{{ store.model || '—' }}</b></div>
+          <div><span>配置默认</span><b>{{ store.modelDefault || '—' }}</b></div>
+          <div><span>Ollama</span><b>{{ store.ollamaReachable ? '已连接' : '未连接' }}</b></div>
+          <div><span>可用模型</span><b>{{ store.modelList.length }} 个</b></div>
+        </div>
+        <div class="form-grid" style="margin-top: 14px">
+          <label class="form-field wide">
+            <span>选择模型 <small>切换会卸载旧模型以释放显存；首次加载大模型可能需 1~2 分钟</small></span>
+            <select v-model="selectedModel" :disabled="store.switchingModel || !store.ollamaReachable">
+              <option value="" disabled>请选择模型</option>
+              <option v-for="m in store.modelList" :key="m.name" :value="m.name">
+                {{ m.name }}（{{ m.parameter_size || '未知规模' }} / {{ formatSize(m.size) }}）
+              </option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button class="btn-ghost" :disabled="store.switchingModel || !store.modelDefault"
+                  @click="selectedModel = store.modelDefault">选中默认模型</button>
+          <div class="foot-spacer"></div>
+          <button class="btn-primary"
+                  :disabled="store.switchingModel || !selectedModel || selectedModel === store.model"
+                  @click="applyModel">
+            {{ store.switchingModel ? '切换中…' : '应用模型' }}
+          </button>
+        </div>
+        <p class="field-hint">列表来自 Ollama /api/tags，新导入的模型会自动出现；选择会保存在本机，重启后端后仍生效。8GB 显存无法同时常驻两个大模型，切换时自动卸载旧模型。切换不会改动 .env，可随时选回原模型。</p>
       </section>
 
       <!-- 两层配置 -->

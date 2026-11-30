@@ -1,0 +1,5 @@
+# chatbuddy 临时模型替换（2026-11-30）
+# 源权重：models/qwen/ 下的本地 GGUF，非 Ollama 仓库结构，需用 ollama create 导入
+# 导入命令见 pull_model.bat；回退旧模型：把 OLLAMA_MODEL 改回 qwen2.5:7b-instruct-q4_K_M
+FROM ./models/qwen/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-IQ2_M.gguf
+PARAMETER num_ctx 4096

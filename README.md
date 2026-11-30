@@ -1,12 +1,12 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
 > 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
-> 当前版本：**V1.2 用户档案与伴侣信息完善（M1.2）** · `v1.2.0`（基于 V1.1 / `v1.1.1`）
+> 当前版本：**V1.3 设置页动态模型选择** · `v1.3.0`（基于 V1.2 / `v1.2.0`）
 
-本地运行的 AI 伴侣 H5 应用：Ollama 提供 7B 中文对话，FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」。
+本地运行的 AI 伴侣 H5 应用：Ollama 提供本地大模型中文对话（默认 Qwen3.6-35B-A3B IQ2_M，可在设置页动态切换），FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」；V1.3 新增设置页动态模型选择（Ollama 已导入模型下拉即时切换、落库持久化、一键回退）。
 
-> 规格依据（唯一事实源）：IMA 知识库「本地伴侣项目」（`ima_kb_zGryDSgE`）。
-> 本地规格说明书、旧版验收报告与版本计划均已归档弃用，不再作为开发依据；冲突时一律以知识库为准。
+> 规格依据（唯一事实源）：项目「资产」中的 `chatbuddy_项目知识/`（00~06 共 7 个 md）。
+> IMA 知识库已停用；本地规格说明书、旧版验收报告与版本计划均已归档弃用，不再作为开发依据；冲突时一律以资产条目为准。
 
 ---
 
@@ -15,13 +15,14 @@
 ```
 chatbuddy/
 ├── start_ollama.bat        # 起 Ollama（模型强制指向工程内 models/）
-├── pull_model.bat          # 拉 7B Q4_K_M 模型到工程内 models/
+├── pull_model.bat          # 从 models/qwen/ 的本地 GGUF 导入模型（需先起 Ollama 服务）
+├── Modelfile.qwen36        # 本地 GGUF 导入用的 Modelfile
 ├── setup_ollama.bat        # 解压官方 zip 为工程内便携版 Ollama
 ├── start_mock_ollama.bat   # 起工程内 mock 推理服务（仅回归用）
 ├── start_backend.bat       # 起后端（127.0.0.1:8000）
 ├── start_web_dev.bat       # 起前端 dev（127.0.0.1:5173）
 ├── build_web.bat           # 前端生产构建 -> backend/static/
-├── models/                 # 【模型目录】Ollama blobs，gitignore，不占 C 盘
+├── models/                 # 【模型目录】Ollama blobs + qwen/ 原始 GGUF，gitignore，不占 C 盘
 ├── tools/ollama/           # 【便携版 Ollama】解压后的 ollama.exe，gitignore
 ├── docs/                   # 环境检查表、冒烟记录、M1 验收报告、显存基线、联调结果
 ├── backend/
@@ -51,7 +52,7 @@ chatbuddy/
 | 步骤 | 脚本 | 说明 |
 | --- | --- | --- |
 | 0（仅一次） | `setup_ollama.bat` | 把官方 `ollama-windows-amd64.zip` 放到 `tools/` 后解压为工程内便携版 |
-| 1（仅一次） | `pull_model.bat` | 拉取约 4.7GB 的 `qwen2.5:7b-instruct-q4_K_M` 到 `models/` |
+| 1（仅一次） | `pull_model.bat` | 先启动 `start_ollama.bat`（另开窗口保持运行），再把 `models/qwen/` 下 11.6GB 本地 GGUF 导入为 `qwen3.6:35b-a3b-iq2m` |
 | 2 | `start_ollama.bat` | 启动本地推理服务 `127.0.0.1:11434` |
 | 3 | `start_backend.bat` | 自动建 venv、装依赖、启动 `http://127.0.0.1:8000` |
 | 4 | `build_web.bat` | 构建前端到 `backend/static`（8000 直接托管） |
@@ -79,11 +80,49 @@ build_web.bat
 
 ---
 
+## V1.3 模型替换与动态选择（2026-11-30）
+
+用户下载的新权重放在 `models/qwen/`（裸 GGUF，非 Ollama 仓库结构），已用 `pull_model.bat` + `Modelfile.qwen36` 导入为 `qwen3.6:35b-a3b-iq2m`，并把 `backend/.env`、`backend/app/config.py`、`.env.example`、`mock_ollama.py` 的默认 tag 全部切到新模型。旧 tag `qwen2.5:7b-instruct-q4_K_M` 仍保留在 `models/`，随时可回退。
+
+|项|实测值|
+|---|---|
+|模型|Qwen3.6-35B-A3B MoE / IQ2_M / 11.66 GB（另带 0.9 GB mmproj 视觉投影，当前未导入）|
+|Ollama 识别|family qwen35moe、34.7B、runner llamacpp、原生上下文 262144（工程用 4096）|
+|显存|默认混合调度约 6.0 / 8.0 GB；强制全量 offload 时经 WDDM 共享 GPU 内存可达 11.7 GB，但生成速度下降约 7 倍|
+|冷启动|首次加载约 52 s，首轮含 prompt 约 94 s；模型常驻后短回复约 1~2 s|
+|注意|8 GB 显存装不下全部权重，超出的部分走系统内存；共享 GPU 内存能用但只是「能跑」，不是「更快」。|
+
+回退方法：把 `backend/.env` 里的 `OLLAMA_MODEL` 改回 `qwen2.5:7b-instruct-q4_K_M` 并重启后端即可；也可直接在设置页下拉选回旧模型（见下节）。
+
+---
+
+### V1.3 核心功能：设置页动态模型选择
+
+在「设置 → 推理模型」里下拉选择 Ollama 已导入的模型，点「应用模型」即时生效，**不用改 `.env`、不用重启后端**。
+
+|层|实现|
+|---|---|
+|数据源|后端 `GET /models` 转发 Ollama `/api/tags`，新导入 / pull 的模型自动出现在下拉，含参数量、量化、体积|
+|切换|`PUT /models/current` 校验 tag 存在 → 写入 `app_state` 表 → 更新 `OllamaClient.current_model`（运行时值）→ 卸载旧模型释放显存；生成中（全局锁忙）返回 423 + 1001 拒绝切换|
+|持久化|`app_state(key, value, updated_at)` 单行 KV；启动时恢复优先级：设置页选择 > `.env` 默认；`/status` 新增 `model_default` / `model_source` 只读字段|
+|显示|`/status`、SSE `meta.model`、显存基线日志均改读运行时当前模型；`/chat` 与 `/chat/stream` 自动使用新模型|
+|回退|下拉选回 `qwen2.5:7b-instruct-q4_K_M` 即可；「选中默认模型」一键选中 `.env` 默认 tag|
+
+改动文件：`backend/app/database.py`（新增 app_state 表）、`backend/app/llm/ollama_client.py`（current_model / set_model / list_models / unload）、`backend/app/model_service.py`（新）、`backend/app/api/v1/models.py`（新）、`main.py`、`status.py`、`chat.py`、`vram.py`；前端 `api/index.js`、`stores/app.js`、`components/SettingsPanel.vue`。既有 V1.0~V1.2 接口只增不改，`settings` 两层配置表未动。
+
+实测：切换耗时 0.2 s，旧模型卸载成功（`old_unloaded=true`）；切到 7B 后真实对话 `code=0`、7.85 s（含首次加载 6.7 s）、回复正常中文；切回 35B 后重启后端，`/status` 仍恢复为设置页所选模型，持久化生效。
+
+注意：切换接口只改配置不预加载，选中大模型后的**首次**对话仍需冷启动（本机 35B 约 50~90 s）；8 GB 显存无法同时常驻两个大模型，切换会自动卸载旧模型。
+
+---
+
 ## 接口（前缀 `/api/v1`）
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /status` | 服务状态、全局任务锁、数据库、模型、上下文配置 |
+| `GET /status` | 服务状态、全局任务锁、数据库、当前模型（含 `model_default` / `model_source`）、上下文配置 |
+| `GET /models` | Ollama 已导入模型清单 + 当前生效模型 + `.env` 默认 |
+| `PUT /models/current` | 切换当前推理模型（body `{"model": "tag"}`，即时生效、落库） |
 | `POST /session/create` | 创建会话 |
 | `GET /session/{id}/history` | 历史消息 + 人设 + 上下文统计（刷新回填） |
 | `POST /session/{id}/persona` | 更新会话人设 / system_prompt |

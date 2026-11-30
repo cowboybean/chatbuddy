@@ -222,6 +222,17 @@ export function addPresetCompanion(id) {
   return http.post(`/preset-companions/${encodeURIComponent(id)}/add`)
 }
 
+// ---------------------------------------------------------------- 动态模型选择
+/** GET /api/v1/models —— Ollama 已导入模型清单 + 当前生效模型 */
+export function listModels() {
+  return http.get('/models')
+}
+
+/** PUT /api/v1/models/current —— 切换当前模型（即时生效，无需重启） */
+export function switchModel(model) {
+  return http.put('/models/current', { model }, { timeout: 30000 })
+}
+
 /** GET /api/v1/settings?scope=&session_id= */
 export function getSettings(scope = 'global', sessionId = '') {
   return http.get('/settings', { params: { scope, session_id: sessionId } })

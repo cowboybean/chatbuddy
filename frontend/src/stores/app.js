@@ -56,6 +56,12 @@ export const useAppStore = defineStore('app', () => {
   const hiddenSessionIds = ref(readHiddenSessions()) // T1.39：从列表移除但保留聊天记录的会话
   const discoverTab = ref('live') // T1.40：发现页当前项目 live | moments
 
+  // ------------------------------------------------------------ 动态模型选择
+  const modelList = ref([]) // Ollama /api/tags 已导入模型
+  const modelDefault = ref('') // .env 默认 tag，用于一键回退
+  const ollamaReachable = ref(false)
+  const switchingModel = ref(false)
+
   let controller = null
   let noticeTimer = null
 
@@ -112,6 +118,33 @@ export const useAppStore = defineStore('app', () => {
       turnCount.value = data.context?.turns ?? turnCount.value
     } catch {
       status.value = 'offline'
+    }
+  }
+
+  async function loadModels() {
+    try {
+      const res = await api.listModels()
+      const d = res.data || {}
+      modelList.value = d.models || []
+      modelDefault.value = d.default || ''
+      ollamaReachable.value = !!d.ollama_reachable
+      if (d.current) model.value = d.current
+    } catch {
+      modelList.value = []
+      ollamaReachable.value = false
+    }
+  }
+
+  async function switchModel(name) {
+    switchingModel.value = true
+    try {
+      const res = await api.switchModel(name)
+      const next = res.data?.current || name
+      model.value = next
+      showNotice(`已切换为 ${next}${res.data?.old_unloaded ? '，旧模型已卸载' : ''}`)
+      await Promise.all([loadModels(), refreshStatus()])
+    } finally {
+      switchingModel.value = false
     }
   }
 
@@ -496,7 +529,7 @@ export const useAppStore = defineStore('app', () => {
   async function init() {
     await Promise.all([
       refreshStatus(), loadPersonas(), loadProfiles(), loadPresets(),
-      loadSessions(), loadSettings('global'), loadUserProfile(),
+      loadSessions(), loadSettings('global'), loadUserProfile(), loadModels(),
     ])
     if (sessionId.value && isHidden(sessionId.value)) {
       // T1.39：localStorage 里仍指向被隐藏会话时，不打开窗口，保持空态
@@ -541,5 +574,7 @@ export const useAppStore = defineStore('app', () => {
     hiddenSessionIds, isHidden, hideCurrentSession, unhideSession,
     // V1.2 补丁 T1.40
     discoverTab, openDiscover, selectDiscoverTab,
+    // 动态模型选择
+    modelList, modelDefault, ollamaReachable, switchingModel, loadModels, switchModel,
   }
 })

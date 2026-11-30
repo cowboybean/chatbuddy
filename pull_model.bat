@@ -4,7 +4,9 @@ cd /d "%~dp0"
 
 set "OLLAMA_HOST=127.0.0.1:11434"
 set "OLLAMA_MODELS=%~dp0models"
-set "MODEL=qwen2.5:7b-instruct-q4_K_M"
+set "MODEL=qwen3.6:35b-a3b-iq2m"
+set "MODELFILE=%~dp0Modelfile.qwen36"
+set "GGUF=%~dp0models\qwen\Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-IQ2_M.gguf"
 if not exist "%OLLAMA_MODELS%" mkdir "%OLLAMA_MODELS%"
 
 set "OLLAMA_EXE="
@@ -17,13 +19,27 @@ if not defined OLLAMA_EXE (
   pause
   exit /b 1
 )
+if not exist "%GGUF%" (
+  echo [ERROR] Local GGUF not found: %GGUF%
+  pause
+  exit /b 1
+)
+if not exist "%MODELFILE%" (
+  echo [ERROR] Modelfile not found: %MODELFILE%
+  pause
+  exit /b 1
+)
 
 echo [INFO] Models directory : %OLLAMA_MODELS%
-echo [INFO] Pulling %MODEL% ^(7B, Q4_K_M, about 4.7 GB^) into the PROJECT folder ...
-"%OLLAMA_EXE%" pull %MODEL%
+echo [INFO] Source GGUF      : %GGUF%
+echo [INFO] Importing as     : %MODEL%
+echo [INFO] NOTE: start_ollama.bat must be running in another window first.
+"%OLLAMA_EXE%" create %MODEL% -f "%MODELFILE%"
 if errorlevel 1 (
-  echo [WARN] Tag not found, falling back to qwen2.5:7b ...
-  "%OLLAMA_EXE%" pull qwen2.5:7b
+  echo [ERROR] Import failed. Make sure Ollama server is running (start_ollama.bat).
+  pause
+  exit /b 1
 )
 echo [DONE] Verify with: "%OLLAMA_EXE%" list
+echo [NOTE] Rollback: set OLLAMA_MODEL=qwen2.5:7b-instruct-q4_K_M in backend\.env
 endlocal

@@ -13,7 +13,7 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODEL = os.getenv("MOCK_MODEL", "qwen2.5:7b-instruct-q4_K_M")
+MODEL = os.getenv("MOCK_MODEL", "qwen3.6:35b-a3b-iq2m")
 TOKEN_DELAY = float(os.getenv("MOCK_TOKEN_DELAY", "0.08"))
 HOST = os.getenv("MOCK_HOST", "127.0.0.1")
 PORT = int(os.getenv("MOCK_PORT", "11434"))
@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         if self.path.startswith("/api/tags"):
-            self._json({"models": [{"name": MODEL, "size": 4_700_000_000, "digest": "mock"}]})
+            self._json({"models": [{"name": MODEL, "size": 11_659_235_456, "digest": "mock"}]})
         else:
             self._json({"error": "not found"}, 404)
 

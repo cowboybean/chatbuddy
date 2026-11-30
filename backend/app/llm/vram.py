@@ -10,7 +10,7 @@ import asyncio
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from loguru import logger
 
@@ -57,7 +57,9 @@ class VramBaseline:
         await baseline.end(turn, tokens=..., elapsed_ms=..., first_token_ms=..., ok=True)
     """
 
-    def __init__(self) -> None:
+    def __init__(self, model_provider: Callable[[], str] | None = None) -> None:
+        # 2026-11-30：记录当前生效模型（设置页可动态切换），未注入时沿用 .env 默认
+        self._model_provider = model_provider or (lambda: settings.OLLAMA_MODEL)
         self.records: list[dict[str, Any]] = []
         self._peak_used_mb = 0
         self._sampler: asyncio.Task | None = None
@@ -109,7 +111,7 @@ class VramBaseline:
         record = {
             "turn": turn,
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "model": settings.OLLAMA_MODEL,
+            "model": self._model_provider(),
             "ok": ok,
             "error": error,
             "tokens": tokens,

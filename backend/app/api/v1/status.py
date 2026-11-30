@@ -35,7 +35,7 @@ async def get_status(request: Request) -> ApiResponse:
         version=settings.APP_VERSION,
         lock=lock.snapshot().as_dict(),
         database="connected" if db.connected else "unavailable",
-        model=settings.OLLAMA_MODEL,
+        model=llm.current_model,
         ollama=ollama_state,
         context={
             "max_turns": settings.CONTEXT_MAX_TURNS,
@@ -45,6 +45,9 @@ async def get_status(request: Request) -> ApiResponse:
         },
     )
     payload = data.model_dump()
+    # 2026-11-30 扩展：.env 默认模型（只读，供设置页展示与一键回退）
+    payload["model_default"] = settings.OLLAMA_MODEL
+    payload["model_source"] = request.app.state.models.source
     # V1.1 扩展：返回当前默认伴侣信息（V1.0 字段全部保留）
     try:
         default = await request.app.state.companions.get_default_profile()

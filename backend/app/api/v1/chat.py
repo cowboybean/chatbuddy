@@ -267,7 +267,7 @@ async def chat_stream(payload: ChatRequest, request: Request):
             yield _sse("meta", {
                 "session_id": session_id,
                 "turn": turn,
-                "model": settings.OLLAMA_MODEL,
+                "model": llm.current_model,
                 "context": context.as_dict(),
             })
             async for chunk in llm.chat_stream(

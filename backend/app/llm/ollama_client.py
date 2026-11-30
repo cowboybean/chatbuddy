@@ -73,10 +73,24 @@ class OllamaClient:
         num_ctx: int | None = None,
     ) -> None:
         self.base_url = (base_url or settings.OLLAMA_BASE_URL).rstrip("/")
-        self.model = model or settings.OLLAMA_MODEL
+        # 2026-11-30：运行时可变模型，不再固化启动时从 .env 读到的常量
+        self._model = model or settings.OLLAMA_MODEL
         self.num_ctx = num_ctx or settings.OLLAMA_NUM_CTX
         self.keep_alive = settings.OLLAMA_KEEP_ALIVE
         self._client: httpx.AsyncClient | None = None
+
+    @property
+    def current_model(self) -> str:
+        """当前生效的模型 tag（设置页切换后即时变化）。"""
+        return self._model
+
+    def set_model(self, name: str) -> None:
+        """即时切换模型，无需重启后端；由 ModelService 校验后调用。"""
+        cleaned = (name or "").strip()
+        if not cleaned:
+            raise ValueError("model tag 不能为空")
+        self._model = cleaned
+        logger.info(f"[ollama] active model -> {cleaned}")
 
     def _timeout(self, read: float | None = None) -> httpx.Timeout:
         return httpx.Timeout(
@@ -99,7 +113,7 @@ class OllamaClient:
         options: dict[str, Any] = {"num_ctx": self.num_ctx}
         options.update(extra.pop("options", {}))
         payload: dict[str, Any] = {
-            "model": self.model,
+            "model": self.current_model,
             "messages": messages,
             "stream": stream,
             "keep_alive": self.keep_alive,
@@ -108,18 +122,57 @@ class OllamaClient:
         payload.update(extra)
         return payload
 
-    async def health(self) -> dict[str, Any]:
-        """GET /api/tags：探测可达性与模型是否就绪（/status 消费）。"""
+    async def list_models(self) -> dict[str, Any]:
+        """GET /api/tags：Ollama 已导入模型清单（设置页下拉的动态数据源）。"""
         try:
             client = await self._get_client()
             resp = await client.get("/api/tags", timeout=self._timeout(read=5.0))
             resp.raise_for_status()
-            names = [item.get("name", "") for item in resp.json().get("models", [])]
-            ready = any(name == self.model or name.split(":")[0] == self.model.split(":")[0] for name in names)
-            return {"reachable": True, "models": names, "model_ready": ready}
-        except Exception as exc:  # noqa: BLE001 — 健康探测失败不抛业务异常
-            logger.debug(f"[ollama] health check failed: {exc}")
+            raw = resp.json().get("models", []) or []
+            models: list[dict[str, Any]] = []
+            for item in raw:
+                details = item.get("details") or {}
+                models.append({
+                    "name": item.get("name", ""),
+                    "size": item.get("size", 0),
+                    "family": details.get("family", ""),
+                    "parameter_size": details.get("parameter_size", ""),
+                    "quantization_level": details.get("quantization_level", ""),
+                    "modified_at": item.get("modified_at", ""),
+                })
+            return {"reachable": True, "models": models}
+        except Exception as exc:  # noqa: BLE001 — 探测失败不抛业务异常
+            logger.debug(f"[ollama] list models failed: {exc}")
+            return {"reachable": False, "models": []}
+
+    async def unload(self, name: str) -> bool:
+        """POST /api/generate keep_alive=0 卸载指定模型，释放显存；失败不阻塞切换。"""
+        try:
+            client = await self._get_client()
+            resp = await client.post(
+                "/api/generate",
+                json={"model": name, "keep_alive": 0},
+                timeout=self._timeout(read=10.0),
+            )
+            resp.raise_for_status()
+            logger.info(f"[ollama] unloaded {name}")
+            return True
+        except Exception as exc:  # noqa: BLE001 — 卸载失败只记录，不影响配置切换
+            logger.debug(f"[ollama] unload {name} skipped: {exc}")
+            return False
+
+    async def health(self) -> dict[str, Any]:
+        """GET /api/tags：探测可达性与当前模型是否就绪（/status 消费）。"""
+        snapshot = await self.list_models()
+        names = [item["name"] for item in snapshot["models"]]
+        if not snapshot["reachable"]:
             return {"reachable": False, "models": [], "model_ready": False}
+        current = self.current_model
+        ready = any(
+            name == current or name.split(":")[0] == current.split(":")[0]
+            for name in names
+        )
+        return {"reachable": True, "models": names, "model_ready": ready}
 
     async def warmup(self) -> bool:
         """启动时预加载模型（keep_alive），失败不阻塞服务启动。"""
@@ -136,7 +189,7 @@ class OllamaClient:
             resp = await client.post("/api/chat", json=payload, timeout=self._timeout(read=180.0))
             resp.raise_for_status()
             elapsed = (time.perf_counter() - started) * 1000
-            logger.info(f"[ollama] warmup ok: {self.model} in {elapsed:.0f} ms (keep_alive={self.keep_alive})")
+            logger.info(f"[ollama] warmup ok: {self.current_model} in {elapsed:.0f} ms (keep_alive={self.keep_alive})")
             return True
         except Exception as exc:  # noqa: BLE001 — 未安装 Ollama 时服务仍可用
             logger.warning(f"[ollama] warmup skipped: {_map_upstream_error(exc).message}")

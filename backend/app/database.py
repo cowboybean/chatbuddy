@@ -163,6 +163,14 @@ CREATE TABLE IF NOT EXISTS user_profile (
     created_at  TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+
+-- ============================================================ 2026-11-30 临时增强
+-- 运行时状态 KV：设置页动态模型选择的落库位置（全局单行，不动 settings 两层配置表）
+CREATE TABLE IF NOT EXISTS app_state (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
 """
 
 EXPECTED_TABLES = (
@@ -175,6 +183,7 @@ EXPECTED_TABLES = (
     "preset_companions",
     "settings",
     "user_profile",
+    "app_state",
 )
 
 

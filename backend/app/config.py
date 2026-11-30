@@ -45,7 +45,7 @@ def _path(key: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     APP_NAME: str = "chatbuddy"
-    APP_VERSION: str = "1.2.0"
+    APP_VERSION: str = "1.3.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True
@@ -63,7 +63,7 @@ class Settings:
 
     # ---- Ollama（T1.1）----
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
-    OLLAMA_MODEL: str = "qwen2.5:7b-instruct-q4_K_M"
+    OLLAMA_MODEL: str = "qwen3.6:35b-a3b-iq2m"
     OLLAMA_NUM_CTX: int = 4096
     OLLAMA_KEEP_ALIVE: str = "5m"
     OLLAMA_CONNECT_TIMEOUT: float = 5.0
