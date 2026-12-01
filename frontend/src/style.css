@@ -678,6 +678,230 @@ button:disabled { cursor: not-allowed; }
 .discover-placeholder p { margin: 0; font-size: 13px; color: #9aa0a6; }
 .discover-placeholder span { font-size: 12px; color: #c0c4c9; }
 
+/* ------------------------------------------------------------ V1.4 T1.47：发现 · 直播 */
+/* 右分栏滚动容器 */
+.discover-live-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 24px 28px; }
+
+/* 直播首页：标题 / 刷新 / 空态 */
+.live-list-wrap { max-width: 980px; margin: 0 auto; }
+.live-list-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.live-list-head h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; color: var(--text); }
+.live-list-head p { margin: 0; font-size: 13px; color: var(--muted); }
+.live-refresh {
+  width: 32px; height: 32px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff; color: #6b7280;
+}
+.live-refresh:hover { color: var(--wx-green); border-color: var(--wx-green); }
+.live-list-empty { padding: 70px 16px; text-align: center; color: #b0b4ba; }
+.live-list-empty p { margin: 12px 0 0; font-size: 13px; }
+
+/* 直播间卡片 */
+.live-card-grid {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+}
+.live-card {
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: 0; text-align: left; border: 1px solid var(--border); border-radius: 12px;
+  background: #fff; color: var(--text);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.live-card:hover { transform: translateY(-2px); border-color: var(--wx-green); box-shadow: 0 8px 22px rgba(7,193,96,.12); }
+.live-card-cover {
+  position: relative; height: 132px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #e8f7ee 0%, #dff0fb 100%);
+}
+.live-card-avatar { font-size: 58px; line-height: 1; filter: drop-shadow(0 6px 10px rgba(0,0,0,.12)); }
+.live-badge {
+  position: absolute; left: 12px; top: 12px;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border-radius: 999px;
+  background: #ff4d4f; color: #fff; font-size: 11px; font-weight: 600;
+}
+.live-badge i { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.live-card-viewers {
+  position: absolute; right: 12px; bottom: 10px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 999px;
+  background: rgba(0,0,0,.42); color: #fff; font-size: 11px;
+}
+.live-card-body { flex: 1; padding: 14px 16px 10px; }
+.live-card-body h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.live-card-title {
+  margin: 0; min-height: 34px; font-size: 12px; color: #7a8089; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.live-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.live-host { font-size: 12px; color: #9aa0a6; }
+.live-host b { color: #4b5563; font-weight: 600; }
+.live-friend-tag {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 3px 8px; border-radius: 999px;
+  background: #f2f3f5; color: #9aa0a6; font-size: 11px;
+}
+.live-friend-tag.is-friend { background: #e8f7ee; color: var(--wx-green-dark); }
+.live-card-hint { margin: 10px 0 0; font-size: 11px; color: #b0b4ba; }
+.live-card-enter {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 38px; margin: 0 16px 14px;
+  border-radius: 8px; background: #f2fbf5; color: var(--wx-green-dark);
+  font-size: 12px; font-weight: 600;
+}
+.live-card:hover .live-card-enter { background: var(--wx-green); color: #fff; }
+
+/* 直播间顶栏 */
+.live-room { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #f5f6f7; }
+.live-room-head {
+  flex-shrink: 0; min-height: 62px; display: flex; align-items: center; gap: 10px;
+  padding: 10px 18px; border-bottom: 1px solid var(--border); background: #fff;
+}
+.live-back, .live-settings-btn {
+  width: 32px; height: 32px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 8px; background: transparent; color: #6b7280;
+}
+.live-back:hover, .live-settings-btn:hover { background: #f2f3f5; color: var(--wx-green); }
+.live-room-avatar { font-size: 28px; line-height: 1; }
+.live-room-title { flex: 1; min-width: 0; }
+.live-room-title h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-room-title p { margin: 3px 0 0; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-room-stats { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.live-room-stats > span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #7a8089; }
+.live-friend-chip { padding: 3px 8px; border-radius: 999px; background: #f2f3f5; color: #9aa0a6; font-size: 11px; }
+.live-friend-chip.is-friend { background: #e8f7ee; color: var(--wx-green-dark); }
+
+/* 发言窗口倒计时条 */
+.live-timer-bar {
+  flex-shrink: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 18px; background: #fff; border-bottom: 1px solid var(--border);
+  font-size: 12px; color: #8b9199;
+}
+.live-timer-bar b { color: var(--wx-green-dark); font-variant-numeric: tabular-nums; }
+.live-timer-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wx-green); }
+.live-timer-track { flex: 1 1 120px; min-width: 90px; height: 4px; border-radius: 999px; background: #eef0f2; overflow: hidden; }
+.live-timer-fill { height: 100%; background: var(--wx-green); transition: width .25s linear; }
+
+/* 消息流 */
+.live-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 24px; }
+.live-feed-empty { padding: 60px 0; text-align: center; font-size: 13px; color: #b0b4ba; }
+.live-user-row { display: flex; align-items: flex-start; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
+.live-user-bubble {
+  max-width: 76%; padding: 9px 13px; border-radius: 12px 2px 12px 12px;
+  background: var(--wx-bubble); color: #1f2937; font-size: 13px; line-height: 1.6; word-break: break-word;
+}
+.live-user-avatar {
+  width: 30px; height: 30px; flex-shrink: 0; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; background: #e6e8eb; font-size: 17px;
+}
+
+/* 主播每轮 5 项结构化消息 */
+.live-host-card {
+  margin-bottom: 18px; padding: 14px 16px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.03);
+}
+.live-host-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12px; color: #6b7280; }
+.live-host-avatar { font-size: 22px; line-height: 1; }
+.live-host-card-top b { font-size: 13px; color: var(--text); }
+.live-round-no { padding: 2px 7px; border-radius: 999px; background: #f2f3f5; color: #8b9199; font-size: 11px; }
+.live-round-auto { padding: 2px 7px; border-radius: 999px; background: #fff3e6; color: #d48806; font-size: 11px; }
+.live-host-time { margin-left: auto; font-size: 11px; color: #b0b4ba; font-variant-numeric: tabular-nums; }
+.live-block { position: relative; margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #f7f8fa; }
+.live-block-label { display: block; margin-bottom: 6px; font-size: 11px; font-weight: 600; color: #9aa0a6; letter-spacing: .5px; }
+.live-block-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: 12px; color: #4b5563; }
+.live-block-info > span { display: inline-flex; align-items: center; gap: 4px; }
+.live-block-info .live-block-label { flex: 0 0 100%; }
+.live-info-topic { color: #9aa0a6; }
+.live-block-scene p { margin: 0; font-size: 13px; line-height: 1.7; color: #4b5563; }
+.live-speech {
+  position: relative; margin-top: 12px; padding: 12px 14px 12px 30px;
+  border-left: 3px solid var(--wx-green); border-radius: 0 8px 8px 0; background: #f2fbf5;
+}
+.live-speech-quote { position: absolute; left: 8px; top: 6px; font-size: 22px; color: var(--wx-green); line-height: 1; font-family: Georgia, serif; }
+.live-speech p { margin: 0; font-size: 14px; line-height: 1.75; color: #1f2937; }
+.live-danmaku-list, .live-reserved-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-danmaku { padding: 4px 9px; border-radius: 999px; background: #fff; border: 1px solid #eceef0; font-size: 12px; color: #7a8089; }
+.live-reserved { padding: 4px 9px; border-radius: 6px; background: #fff; border: 1px solid #eceef0; font-size: 12px; color: #6b7280; }
+.live-reserved b { color: #4b5563; }
+
+/* 底部发言框 */
+.live-composer {
+  flex-shrink: 0; display: flex; align-items: flex-end; gap: 10px;
+  padding: 12px 18px; border-top: 1px solid var(--border); background: #fff;
+}
+.live-input {
+  flex: 1; min-width: 0; resize: none; padding: 9px 12px;
+  border: 1px solid var(--border); border-radius: 8px; outline: none;
+  font: inherit; font-size: 13px; line-height: 1.6; color: var(--text); background: #fafafa;
+}
+.live-input:focus { border-color: var(--wx-green); background: #fff; }
+.live-input:disabled { opacity: .6; }
+.live-send {
+  height: 38px; padding: 0 16px; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  border: none; border-radius: 8px; background: var(--wx-green); color: #fff;
+  font-size: 13px; font-weight: 600;
+}
+.live-send:hover:not(:disabled) { background: var(--wx-green-dark); }
+.live-send:disabled { background: #d8dadd; cursor: not-allowed; }
+
+/* 弹层：新开 / 续播、直播间设置 */
+.live-modal-mask {
+  position: fixed; inset: 0; z-index: 120;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(17,24,39,.36);
+}
+.live-modal {
+  width: 100%; max-width: 380px; padding: 22px;
+  border-radius: 14px; background: #fff; box-shadow: 0 18px 50px rgba(0,0,0,.22);
+}
+.live-modal h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.live-modal > p { margin: 0 0 18px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.live-modal-opt {
+  width: 100%; display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: #fff; text-align: left;
+}
+.live-modal-opt:hover { border-color: var(--wx-green); background: #f7fdf9; }
+.live-modal-opt.primary { border-color: var(--wx-green); background: #f2fbf5; }
+.live-modal-opt b { font-size: 14px; color: var(--text); }
+.live-modal-opt span { font-size: 12px; color: var(--muted); }
+.live-modal-cancel {
+  width: 100%; height: 36px; border: none; border-radius: 8px;
+  background: #f2f3f5; color: #6b7280; font-size: 13px;
+}
+.live-modal-settings { max-width: 460px; }
+.live-reserved-editor { max-height: 260px; overflow-y: auto; margin-bottom: 16px; }
+.live-reserved-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.live-reserved-row input {
+  min-width: 0; height: 34px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 7px; outline: none; font: inherit; font-size: 12px;
+}
+.live-reserved-row input:focus { border-color: var(--wx-green); }
+.live-field-label { flex: 0 0 34%; }
+.live-field-value { flex: 1; }
+.live-reserved-row button {
+  width: 30px; height: 30px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: none; border-radius: 6px; background: #f7f8fa; color: #9aa0a6;
+}
+.live-reserved-row button:hover { background: #ffecec; color: var(--danger); }
+.live-add-field {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; border: 1px dashed #cfd4d9; border-radius: 7px;
+  background: transparent; color: #7a8089; font-size: 12px;
+}
+.live-add-field:hover { border-color: var(--wx-green); color: var(--wx-green); }
+.live-modal-actions { display: flex; gap: 10px; }
+.live-modal-actions .live-modal-cancel { flex: 1; }
+.live-modal-primary {
+  flex: 1; height: 36px; border: none; border-radius: 8px;
+  background: var(--wx-green); color: #fff; font-size: 13px; font-weight: 600;
+}
+.live-modal-primary:hover { background: var(--wx-green-dark); }
+
 /* ------------------------------------------------------------ 响应式：窄屏折叠单栏 */
 @media (max-width: 900px) {
   .wx-list { width: 220px; flex-basis: 220px; }
@@ -732,6 +956,28 @@ button:disabled { cursor: not-allowed; }
   .discover-list-head { padding: 16px 14px 10px; }
   .discover-placeholder { padding: 20px; }
   .wx-toast { bottom: 72px; max-width: 88vw; white-space: normal; text-align: center; }
+
+  /* V1.4 T1.47：直播页窄屏适配（390×844） */
+  .discover-live-scroll { padding: 16px 12px 20px; }
+  .live-list-head { margin-bottom: 14px; }
+  .live-list-head h2 { font-size: 17px; }
+  .live-card-grid { grid-template-columns: 1fr; gap: 12px; }
+  .live-card-cover { height: 108px; }
+  .live-card-avatar { font-size: 48px; }
+  .live-room-head { min-height: 54px; padding: 8px 10px; gap: 8px; }
+  .live-room-title h2 { font-size: 14px; }
+  .live-room-title p { display: none; }
+  .live-room-stats { gap: 6px; }
+  .live-room-stats > span:nth-child(2) { display: none; }
+  .live-timer-bar { padding: 7px 12px; font-size: 11px; }
+  .live-timer-track { flex-basis: 100%; }
+  .live-feed { padding: 12px 10px 16px; }
+  .live-user-bubble { max-width: 82%; }
+  .live-host-card { padding: 12px; }
+  .live-host-time { display: none; }
+  .live-composer { padding: 8px 10px; gap: 8px; }
+  .live-send { padding: 0 12px; }
+  .live-modal { max-width: none; padding: 18px; }
 
   /* 伴侣详情：移动端底部弹层 */
   .wx-detail-wrap { position: relative; }

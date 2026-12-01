@@ -34,6 +34,6 @@ const items = [
         <span class="discover-item-label">{{ item.label }}</span>
       </button>
     </div>
-    <div class="discover-list-foot">直播与朋友圈功能开发中，当前为占位页面</div>
+    <div class="discover-list-foot">直播已开放；朋友圈功能开发中，当前为占位页面</div>
   </div>
 </template>

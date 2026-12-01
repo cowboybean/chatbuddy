@@ -33,7 +33,7 @@ chatbuddy/
 │   │   ├── api/v1/         # status / chat / companions（V1.1）/ user（V1.2）接口
 │   │   ├── config.py / state.py / schemas.py / database.py / main.py
 │   │   └── utils/
-│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py、v12_smoke.py
+│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py、v12_smoke.py、v14_smoke.py
 │   ├── static/             # Vite 构建产物（8000 静态托管）
 │   ├── data/               # SQLite（WAL）
 │   ├── logs/               # app.log、vram_baseline.jsonl

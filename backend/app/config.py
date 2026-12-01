@@ -88,6 +88,16 @@ class Settings:
     VRAM_SAMPLE_ENABLED: bool = True
     VRAM_SAMPLE_INTERVAL: float = 1.0
 
+    # ---- V1.4 发现 · 直播（T1.42）----
+    # 伴侣每轮回复后的用户发言窗口秒数（默认 3 分钟；验收可配短窗口）
+    LIVE_WINDOW_SECONDS: int = 180
+    # 超时自动回复：上一轮无弹幕时是否跳过该轮
+    LIVE_TIMEOUT_REQUIRE_DANMAKU: bool = True
+    # 直播回复的最大生成 token 数（结构化 5 项，控制在合理长度）
+    LIVE_MAX_TOKENS: int = 700
+    # 好友聊天记录摘要取最近 N 条消息
+    LIVE_SUMMARY_MESSAGES: int = 12
+
     LOG_LEVEL: str = "INFO"
 
     def __post_init__(self) -> None:
@@ -121,6 +131,10 @@ class Settings:
         set_(self, "DEFAULT_SYSTEM_PROMPT", _env("DEFAULT_SYSTEM_PROMPT", self.DEFAULT_SYSTEM_PROMPT))
         set_(self, "VRAM_SAMPLE_ENABLED", _bool("VRAM_SAMPLE_ENABLED", self.VRAM_SAMPLE_ENABLED))
         set_(self, "VRAM_SAMPLE_INTERVAL", _float("VRAM_SAMPLE_INTERVAL", self.VRAM_SAMPLE_INTERVAL))
+        set_(self, "LIVE_WINDOW_SECONDS", max(2, _int("LIVE_WINDOW_SECONDS", self.LIVE_WINDOW_SECONDS)))
+        set_(self, "LIVE_TIMEOUT_REQUIRE_DANMAKU", _bool("LIVE_TIMEOUT_REQUIRE_DANMAKU", self.LIVE_TIMEOUT_REQUIRE_DANMAKU))
+        set_(self, "LIVE_MAX_TOKENS", _int("LIVE_MAX_TOKENS", self.LIVE_MAX_TOKENS))
+        set_(self, "LIVE_SUMMARY_MESSAGES", _int("LIVE_SUMMARY_MESSAGES", self.LIVE_SUMMARY_MESSAGES))
         set_(self, "LOG_LEVEL", _env("LOG_LEVEL", self.LOG_LEVEL).upper())
 
     def ensure_dirs(self) -> None:

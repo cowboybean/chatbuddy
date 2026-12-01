@@ -56,6 +56,22 @@ export const useAppStore = defineStore('app', () => {
   const hiddenSessionIds = ref(readHiddenSessions()) // T1.39：从列表移除但保留聊天记录的会话
   const discoverTab = ref('live') // T1.40：发现页当前项目 live | moments
 
+  // ------------------------------------------------------------ V1.4 发现 · 直播
+  const liveRooms = ref([])
+  const liveRoom = ref(null) // 当前直播间详情
+  const liveSessionId = ref('')
+  const liveMessages = ref([])
+  const liveBusy = ref(false)
+  const liveView = ref('list') // list | room
+  const liveWindowSeconds = ref(180)
+  const liveCountdown = ref(0)
+  const liveHasHistory = ref(false)
+  const liveChoiceOpen = ref(false) // 退出重进：新开 / 续播 选择弹层
+  const liveSettingsOpen = ref(false) // 直播间设置弹层
+  const liveError = ref('')
+  let liveTimer = null
+  let liveDeadline = 0
+
   // ------------------------------------------------------------ 动态模型选择
   const modelList = ref([]) // Ollama /api/tags 已导入模型
   const modelDefault = ref('') // .env 默认 tag，用于一键回退
@@ -225,6 +241,7 @@ export const useAppStore = defineStore('app', () => {
   async function switchNav(nav) {
     if (!(await canLeave())) return
     clearLeaveGuard()
+    if (nav !== 'discover') resetLive() // T1.45：离开发现页停掉直播计时器
     activeNav.value = nav
     mobileView.value = 'list'
     searchQuery.value = ''
@@ -312,10 +329,12 @@ export const useAppStore = defineStore('app', () => {
     contentRoute.value = 'discover'
     searchQuery.value = ''
     mobileView.value = 'list'
+    resetLive() // T1.45：重新进入发现页时清理上一轮直播计时器
   }
 
   /** T1.40：切换发现页项目，窄屏同时切到内容栏（桌面端无影响）。 */
   function selectDiscoverTab(tab) {
+    if (tab !== 'live') resetLive() // T1.45：离开直播项目即停计时、关会话
     discoverTab.value = tab
     activeNav.value = 'discover'
     contentRoute.value = 'discover'
@@ -323,6 +342,181 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function backToList() { mobileView.value = 'list' }
+
+  // ------------------------------------------------------------ V1.4 发现 · 直播
+  function stopLiveTimer() {
+    if (liveTimer) clearInterval(liveTimer)
+    liveTimer = null
+    liveDeadline = 0
+    liveCountdown.value = 0
+  }
+
+  /** 每轮主播消息到达后重置发言窗口；归零触发超时自动轮。 */
+  function startLiveTimer(seconds) {
+    stopLiveTimer()
+    const span = Math.max(2, Number(seconds) || liveWindowSeconds.value || 180)
+    liveWindowSeconds.value = span
+    liveDeadline = Date.now() + span * 1000
+    liveCountdown.value = span
+    liveTimer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((liveDeadline - Date.now()) / 1000))
+      liveCountdown.value = left
+      if (left <= 0 && !liveBusy.value) {
+        stopLiveTimer()
+        autoLiveRound().catch(() => {})
+      }
+    }, 250)
+  }
+
+  function liveRoomId() { return liveRoom.value?.id || '' }
+
+  async function loadLiveRooms() {
+    try {
+      const [cfgRes, roomsRes] = await Promise.all([api.liveConfig(), api.listLiveRooms()])
+      liveWindowSeconds.value = Number(cfgRes.data?.window_seconds) || 180
+      liveRooms.value = roomsRes.data?.rooms || []
+    } catch {
+      liveRooms.value = []
+    }
+  }
+
+  /** 点击卡片：有历史则弹「新开 / 续播」，无历史直接新开。 */
+  async function openLiveRoom(id) {
+    liveError.value = ''
+    try {
+      const res = await api.getLiveRoom(id)
+      liveRoom.value = res.data
+      liveHasHistory.value = Boolean(res.data?.has_history)
+      if (liveHasHistory.value) {
+        liveChoiceOpen.value = true
+        liveView.value = 'list'
+        mobileView.value = 'content'
+        return { needChoice: true }
+      }
+      await enterLiveRoom(id, 'new')
+      return { needChoice: false }
+    } catch (err) {
+      liveError.value = err.message || '直播间加载失败'
+      showNotice(liveError.value)
+      return { needChoice: false }
+    }
+  }
+
+  async function enterLiveRoom(id, mode = 'new') {
+    liveChoiceOpen.value = false
+    liveBusy.value = true
+    stopLiveTimer()
+    liveError.value = ''
+    try {
+      const res = await api.enterLiveRoom(id, mode)
+      const data = res.data || {}
+      liveSessionId.value = data.session?.id || ''
+      liveMessages.value = data.messages || []
+      liveWindowSeconds.value = Number(data.window_seconds) || liveWindowSeconds.value
+      liveView.value = 'room'
+      activeNav.value = 'discover'
+      contentRoute.value = 'discover'
+      discoverTab.value = 'live'
+      mobileView.value = 'content'
+      if (!data.skipped) startLiveTimer(liveWindowSeconds.value)
+      return true
+    } catch (err) {
+      liveError.value = err.message || '进入直播间失败'
+      showNotice(liveError.value)
+      return false
+    } finally {
+      liveBusy.value = false
+    }
+  }
+
+  /** 用户发言：窗口内立即生成下一轮并重置计时。 */
+  async function sendLiveRound(message) {
+    const text = (message || '').trim()
+    if (!text || liveBusy.value || !liveSessionId.value) return false
+    stopLiveTimer()
+    liveBusy.value = true
+    liveError.value = ''
+    try {
+      const res = await api.liveRound(liveRoomId(), {
+        session_id: liveSessionId.value, trigger: 'user', message: text,
+      })
+      const data = res.data || {}
+      if (Array.isArray(data.messages)) liveMessages.value = data.messages
+      else if (data.message) liveMessages.value.push(data.message)
+      startLiveTimer(Number(data.window_seconds) || liveWindowSeconds.value)
+      return true
+    } catch (err) {
+      liveError.value = err.message || '发言失败'
+      showNotice(liveError.value)
+      startLiveTimer(liveWindowSeconds.value) // 失败也继续窗口，避免循环卡死
+      return false
+    } finally {
+      liveBusy.value = false
+    }
+  }
+
+  /** 超时自动轮：以上一轮弹幕为触发上下文（D19）。 */
+  async function autoLiveRound() {
+    if (liveBusy.value || !liveSessionId.value || liveView.value !== 'room') return false
+    liveBusy.value = true
+    try {
+      const res = await api.liveRound(liveRoomId(), {
+        session_id: liveSessionId.value, trigger: 'timeout', message: '',
+      })
+      const data = res.data || {}
+      if (Array.isArray(data.messages)) liveMessages.value = data.messages
+      else if (data.message) liveMessages.value.push(data.message)
+      // skipped（无弹幕 / 锁忙）也要重置窗口，保持循环直到退出
+      startLiveTimer(Number(data.window_seconds) || liveWindowSeconds.value)
+      return true
+    } catch (err) {
+      startLiveTimer(liveWindowSeconds.value)
+      return false
+    } finally {
+      liveBusy.value = false
+    }
+  }
+
+  /** 退出直播间：停计时、关会话、保留消息，回到卡片列表。 */
+  async function leaveLiveRoom() {
+    stopLiveTimer()
+    const id = liveRoomId()
+    const sid = liveSessionId.value
+    if (id && sid) {
+      try { await api.leaveLiveRoom(id, sid) } catch { /* 退出不阻断返回 */ }
+    }
+    liveView.value = 'list'
+    liveSessionId.value = ''
+    liveMessages.value = []
+    mobileView.value = 'list'
+    await loadLiveRooms()
+  }
+
+  async function saveLiveRoomSettings(fields) {
+    const id = liveRoomId()
+    if (!id) return false
+    try {
+      const res = await api.saveLiveSettings(id, fields)
+      if (liveRoom.value) liveRoom.value.reserved_fields = res.data?.reserved_fields || []
+      liveSettingsOpen.value = false
+      showNotice('直播间设置已保存（下一轮生效）')
+      return true
+    } catch (err) {
+      showNotice(err.message || '设置保存失败')
+      return false
+    }
+  }
+
+  /** 离开发现页 / 切换项目时清理直播状态，避免计时器后台空转。 */
+  function resetLive() {
+    stopLiveTimer()
+    liveView.value = 'list'
+    liveChoiceOpen.value = false
+    liveSettingsOpen.value = false
+    liveSessionId.value = ''
+    liveMessages.value = []
+    liveRoom.value = null
+  }
 
   // ------------------------------------------------------------ 会话
   /**
@@ -576,6 +770,12 @@ export const useAppStore = defineStore('app', () => {
     hiddenSessionIds, isHidden, hideCurrentSession, unhideSession,
     // V1.2 补丁 T1.40
     discoverTab, openDiscover, selectDiscoverTab,
+    // V1.4 发现 · 直播
+    liveRooms, liveRoom, liveSessionId, liveMessages, liveBusy, liveView,
+    liveWindowSeconds, liveCountdown, liveHasHistory, liveChoiceOpen,
+    liveSettingsOpen, liveError,
+    loadLiveRooms, openLiveRoom, enterLiveRoom, sendLiveRound, autoLiveRound,
+    leaveLiveRoom, saveLiveRoomSettings, resetLive, stopLiveTimer, startLiveTimer,
     // 动态模型选择
     modelList, modelDefault, ollamaReachable, switchingModel, loadModels, switchModel,
   }

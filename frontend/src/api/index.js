@@ -259,4 +259,49 @@ export function updateUserProfile(payload) {
   return http.put('/user/profile', payload)
 }
 
+// ---------------------------------------------------------------- V1.4 发现 · 直播
+/** GET /api/v1/live/config —— 发言窗口秒数等计时配置 */
+export function liveConfig() {
+  return http.get('/live/config')
+}
+
+/** GET /api/v1/live/rooms —— 直播间卡片列表 */
+export function listLiveRooms() {
+  return http.get('/live/rooms')
+}
+
+/** GET /api/v1/live/rooms/{id} —— 详情（含 has_history / 好友标记 / 当前会话） */
+export function getLiveRoom(id) {
+  return http.get(`/live/rooms/${encodeURIComponent(id)}`)
+}
+
+/** POST /api/v1/live/rooms/{id}/enter —— 进入：new | resume */
+export function enterLiveRoom(id, mode = 'new') {
+  return http.post(`/live/rooms/${encodeURIComponent(id)}/enter`, { mode }, { timeout: 300000 })
+}
+
+/** POST /api/v1/live/rooms/{id}/round —— 用户发言 / 超时自动回复 */
+export function liveRound(id, payload) {
+  return http.post(`/live/rooms/${encodeURIComponent(id)}/round`, payload, { timeout: 300000 })
+}
+
+/** GET /api/v1/live/rooms/{id}/messages?session_id= */
+export function liveMessages(id, sessionId, limit = 200) {
+  return http.get(`/live/rooms/${encodeURIComponent(id)}/messages`, {
+    params: { session_id: sessionId, limit },
+  })
+}
+
+/** POST /api/v1/live/rooms/{id}/leave —— 退出（保留消息） */
+export function leaveLiveRoom(id, sessionId) {
+  return http.post(`/live/rooms/${encodeURIComponent(id)}/leave`, { session_id: sessionId })
+}
+
+/** PUT /api/v1/live/rooms/{id}/settings —— 保留字段配置 */
+export function saveLiveSettings(id, reservedFields) {
+  return http.put(`/live/rooms/${encodeURIComponent(id)}/settings`, {
+    reserved_fields: reservedFields,
+  })
+}
+
 export default http

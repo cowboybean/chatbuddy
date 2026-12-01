@@ -172,3 +172,61 @@ async def migrate_v12(db: "Database", *, first_run: bool = False) -> None:
     for row in await db.fetch_all("SELECT id FROM profiles"):
         await companions.sync_profile_sessions(row["id"])
     logger.info("[migrate] V1.1 -> V1.2: my_nickname migrated to user_profile.nickname")
+
+
+# ---------------------------------------------------------------- V1.4（T1.42）
+# 系统内置的唯一一个直播节目。主播绑定预置库角色「苏晚 pc_02」（深夜电台撰稿人，
+# 与「直播间主播」人设天然契合）。friend_profile_id 不写死：每次启动按 profiles
+# 中是否已把该预置角色添加为伴侣动态刷新，保证「已加好友 / 未加好友」判定实时准确。
+BUILTIN_LIVE_ROOM = {
+    "id": "live_room_builtin_suwan",
+    "name": "深夜电台",
+    "title": "苏晚的深夜电台 · 今晚聊聊那些没说出口的话",
+    "avatar": "🌙",
+    "host_name": "苏晚",
+    "host_preset_id": "pc_02",
+    "topic": "深夜电台 / 安静聊天 / 听众来信",
+    "viewers_base": 1286,
+    "likes_base": 42318,
+    "reserved_fields": "[]",
+}
+
+
+async def migrate_v14(db: "Database") -> str:
+    """V1.4 幂等迁移：内置 1 个直播节目 + 刷新好友绑定。
+
+    1. live_rooms 缺内置行时插入（INSERT OR IGNORE，不覆盖用户后续改名 / 设置）；
+    2. 每次启动按 profiles.preset_id 刷新 friend_profile_id：
+       用户把该主播加为伴侣 → 记下 profile_id（进入直播间时加载聊天记录摘要）；
+       删除该伴侣或从未添加 → 置空（不加载聊天记录）。
+    3. 不改动 V1.0~V1.3 任何表已有列与数据，可重复执行。
+
+    返回内置直播间 id，供启动日志与验收脚本使用。
+    """
+    now = _now()
+    room = BUILTIN_LIVE_ROOM
+    await db.execute(
+        "INSERT OR IGNORE INTO live_rooms "
+        "(id, name, title, avatar, host_name, host_preset_id, friend_profile_id, topic, "
+        " viewers_base, likes_base, reserved_fields, is_builtin, status, sort, "
+        " created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 1, 'live', 1, ?, ?)",
+        (
+            room["id"], room["name"], room["title"], room["avatar"], room["host_name"],
+            room["host_preset_id"], room["topic"], room["viewers_base"],
+            room["likes_base"], room["reserved_fields"], now, now,
+        ),
+    )
+    friend = await db.fetch_one(
+        "SELECT id FROM profiles WHERE preset_id = ? ORDER BY created_at ASC LIMIT 1",
+        (room["host_preset_id"],),
+    )
+    friend_id = friend["id"] if friend else None
+    await db.execute(
+        "UPDATE live_rooms SET friend_profile_id = ? WHERE id = ? AND is_builtin = 1",
+        (friend_id, room["id"]),
+    )
+    logger.info(
+        f"[migrate] V1.4 ready: builtin_room={room['id']} friend={'yes' if friend_id else 'no'}"
+    )
+    return room["id"]

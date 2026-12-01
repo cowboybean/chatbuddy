@@ -171,6 +171,59 @@ CREATE TABLE IF NOT EXISTS app_state (
     value       TEXT NOT NULL,
     updated_at  TEXT NOT NULL
 );
+
+-- ============================================================ V1.4（T1.42）发现 · 直播
+-- 直播间（节目）定义：一行 = 一个直播间卡片；is_builtin 标识系统内置节目。
+-- host_preset_id 指向预置库角色；friend_profile_id 为空时表示用户未加该主播为好友。
+-- reserved_fields 为 JSON 数组 [{key, label, value}]，在「直播间设置」里配置。
+CREATE TABLE IF NOT EXISTS live_rooms (
+    id                TEXT PRIMARY KEY,
+    name              TEXT NOT NULL,
+    title             TEXT NOT NULL DEFAULT '',
+    avatar            TEXT NOT NULL DEFAULT '🎙️',
+    host_name         TEXT NOT NULL DEFAULT '',
+    host_preset_id    TEXT,
+    friend_profile_id TEXT,
+    topic             TEXT NOT NULL DEFAULT '',
+    viewers_base      INTEGER NOT NULL DEFAULT 0,
+    likes_base        INTEGER NOT NULL DEFAULT 0,
+    reserved_fields   TEXT NOT NULL DEFAULT '[]',
+    is_builtin        INTEGER NOT NULL DEFAULT 0,
+    status            TEXT NOT NULL DEFAULT 'live',
+    sort              INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+);
+
+-- 一次直播会话：用户进入某直播间的一条「在场记录」，用于新开 / 续播与退出
+CREATE TABLE IF NOT EXISTS live_sessions (
+    id              TEXT PRIMARY KEY,
+    room_id         TEXT NOT NULL REFERENCES live_rooms(id) ON DELETE CASCADE,
+    status          TEXT NOT NULL DEFAULT 'active',  -- active | closed
+    mode            TEXT NOT NULL DEFAULT 'new',     -- new | resume
+    round_count     INTEGER NOT NULL DEFAULT 0,
+    window_seconds  INTEGER NOT NULL DEFAULT 180,
+    last_round_at   TEXT,
+    created_at      TEXT NOT NULL,
+    closed_at       TEXT,
+    updated_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_live_sessions_room ON live_sessions(room_id, created_at DESC);
+
+-- 直播间消息：host（伴侣每轮 5 项结构化回复）/ user（用户发言）
+-- payload 为 JSON：{room_info, scene, speech, danmaku, reserved}
+CREATE TABLE IF NOT EXISTS live_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
+    room_id     TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('host','user')),
+    content     TEXT NOT NULL DEFAULT '',
+    payload     TEXT,
+    trigger     TEXT NOT NULL DEFAULT 'enter',  -- enter | user | timeout
+    round_no    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_live_messages_session ON live_messages(session_id, id);
 """
 
 EXPECTED_TABLES = (
@@ -184,6 +237,9 @@ EXPECTED_TABLES = (
     "settings",
     "user_profile",
     "app_state",
+    "live_rooms",
+    "live_sessions",
+    "live_messages",
 )
 
 
@@ -240,11 +296,13 @@ class Database:
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
         # gender_added 仅首次增列为 True：种子性别回填后，再把已添加伴侣按 preset_id 回填一次
-        from app.profile.migration import migrate_v11, migrate_v12
+        from app.profile.migration import migrate_v11, migrate_v12, migrate_v14
 
         await migrate_v11(self, gender_added=gender_added)
         # V1.2 幂等迁移：用户档案默认行 + 首启一次性迁移昵称
         await migrate_v12(self, first_run=first_v12)
+        # V1.4 幂等迁移：内置 1 个直播节目（每次启动按 profiles 现状刷新好友绑定）
+        await migrate_v14(self)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:
