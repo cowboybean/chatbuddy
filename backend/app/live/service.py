@@ -393,8 +393,13 @@ class LiveService:
         user_message: str = "",
         *,
         auto: bool = False,
+        lock_held: bool = False,
     ) -> dict[str, Any]:
-        """生成一轮主播回复并落库；返回 {message, round_no, viewer/like, skipped}。"""
+        """生成一轮主播回复并落库；返回 {message, round_no, viewer/like, skipped}。
+
+        lock_held=True 表示调用方已持有生成锁（enter 重置会话时保证「清空→建会话→
+        生成开场轮」不可被打断），此时本方法不再抢锁、也不释放。
+        """
         room_id = room["id"]
         # 上一轮弹幕（超时轮的触发上下文）
         last = await self.db.fetch_one(
@@ -410,13 +415,22 @@ class LiveService:
             return {"skipped": True, "reason": "no_danmaku", "round_no": int(session["round_count"])}
 
         task_id = uuid.uuid4().hex[:12]
-        if not self.lock.try_acquire(TaskType.CHAT, task_id=task_id):
-            if auto:
-                logger.info("[live] auto round skipped: chat lock busy")
-                return {"skipped": True, "reason": "lock_busy", "round_no": int(session["round_count"])}
-            raise LockBusyError()
+        acquired_here = False
+        if not lock_held:
+            if not self.lock.try_acquire(TaskType.CHAT, task_id=task_id):
+                if auto:
+                    logger.info("[live] auto round skipped: chat lock busy")
+                    return {"skipped": True, "reason": "lock_busy", "round_no": int(session["round_count"])}
+                raise LockBusyError()
+            acquired_here = True
 
         try:
+            # 会话已被删除（例如直播间被重置/删除）时无需再跑一次生成，直接跳过。
+            if await self.db.fetch_one(
+                "SELECT 1 AS ok FROM live_sessions WHERE id = ?", (session["id"],)
+            ) is None:
+                logger.info(f"[live] round skipped: session gone {session['id']}")
+                return {"skipped": True, "reason": "session_gone", "round_no": int(session["round_count"])}
             summary = await self.chat_summary(room)
             system = self._system_prompt(room, summary)
             history = await self.db.fetch_all(
@@ -448,7 +462,17 @@ class LiveService:
             logger.warning(f"[live] generation failed: {type(exc).__name__}: {exc}")
             raise UpstreamError(f"直播回复生成失败：{type(exc).__name__}") from exc
         finally:
-            self.lock.release()
+            if acquired_here:
+                self.lock.release()
+
+        # 兜底：会话可能在生成期间被重置或删除（另一处 enter / 删除自定义直播间），
+        # 此时的 INSERT 会撞上 live_messages 的外键约束并抛 500，这里改为优雅跳过。
+        alive = await self.db.fetch_one(
+            "SELECT 1 AS ok FROM live_sessions WHERE id = ?", (session["id"],)
+        )
+        if alive is None:
+            logger.warning(f"[live] session vanished during generation: {session['id']}")
+            return {"skipped": True, "reason": "session_gone", "round_no": int(session["round_count"])}
 
         round_no = int(session["round_count"]) + 1
         viewers = int(room["viewers_base"]) + round_no * 7 + (round_no * 13) % 29
@@ -540,25 +564,36 @@ class LiveService:
                     "window_seconds": int(session["window_seconds"] or settings.LIVE_WINDOW_SECONDS),
                 }
 
-        # new：关闭旧会话 → 清空该直播间全部聊天内容 → 新建会话 → 生成开场轮
-        await self.db.execute(
-            "UPDATE live_sessions SET status = 'closed', closed_at = ?, updated_at = ? "
-            "WHERE room_id = ? AND status = 'active'",
-            (now, now, room_id),
-        )
-        await self.db.execute("DELETE FROM live_messages WHERE room_id = ?", (room_id,))
-        await self.db.execute("DELETE FROM live_sessions WHERE room_id = ?", (room_id,))
-        session_id = "live_" + uuid.uuid4().hex[:20]
-        await self.db.execute(
-            "INSERT INTO live_sessions "
-            "(id, room_id, status, mode, round_count, window_seconds, last_round_at, "
-            " created_at, closed_at, updated_at) "
-            "VALUES (?, ?, 'active', 'new', 0, ?, NULL, ?, NULL, ?)",
-            (session_id, room_id, settings.LIVE_WINDOW_SECONDS, now, now),
-        )
-        session = await self._get_session(session_id)
-        generated = await self._generate_round(row, session, trigger="enter")
-        messages = await self.list_messages(room_id, session_id)
+        # new：关闭旧会话 → 清空该直播间全部聊天内容 → 新建会话 → 生成开场轮。
+        # 整段必须在同一把生成锁内完成：否则并发 enter（重复点击 / 多标签页）会在
+        # 「会话已建、开场轮正在生成」的空档里把会话删掉，等生成结果落库时就会撞上
+        # live_messages 的外键约束（表现为 500）。
+        task_id = uuid.uuid4().hex[:12]
+        if not self.lock.try_acquire(TaskType.CHAT, task_id=task_id):
+            raise LockBusyError()
+        try:
+            await self.db.execute(
+                "UPDATE live_sessions SET status = 'closed', closed_at = ?, updated_at = ? "
+                "WHERE room_id = ? AND status = 'active'",
+                (now, now, room_id),
+            )
+            await self.db.execute("DELETE FROM live_messages WHERE room_id = ?", (room_id,))
+            await self.db.execute("DELETE FROM live_sessions WHERE room_id = ?", (room_id,))
+            session_id = "live_" + uuid.uuid4().hex[:20]
+            await self.db.execute(
+                "INSERT INTO live_sessions "
+                "(id, room_id, status, mode, round_count, window_seconds, last_round_at, "
+                " created_at, closed_at, updated_at) "
+                "VALUES (?, ?, 'active', 'new', 0, ?, NULL, ?, NULL, ?)",
+                (session_id, room_id, settings.LIVE_WINDOW_SECONDS, now, now),
+            )
+            session = await self._get_session(session_id)
+            generated = await self._generate_round(
+                row, session, trigger="enter", lock_held=True
+            )
+            messages = await self.list_messages(room_id, session_id)
+        finally:
+            self.lock.release()
         return {
             "mode": "new",
             "skipped": bool(generated.get("skipped")),
