@@ -1,0 +1,81 @@
+{
+  "total": 15,
+  "passed": 15,
+  "results": [
+    {
+      "item": "① 列表页出现「新建 / 导入 / 导出」工具栏",
+      "pass": true,
+      "detail": "tools=['新建直播间', '导入', '导出']"
+    },
+    {
+      "item": "② 点「新建直播间」进入新建页（复用设置页表单）",
+      "pass": true,
+      "detail": "title=新建直播间"
+    },
+    {
+      "item": "③ 创建成功并直接进入该直播间（自动开场）",
+      "pass": true,
+      "detail": "title=手冲咖啡实验台139 expect=手冲咖啡实验台139"
+    },
+    {
+      "item": "④ 新直播间已落库且标记为自定义",
+      "pass": true,
+      "detail": "id=live_room_user_ce299a2d5b host=路野"
+    },
+    {
+      "item": "⑤ 选文件后弹出导入预览，列出全部条目",
+      "pass": true,
+      "detail": "items=2"
+    },
+    {
+      "item": "⑥ 与本地同名的条目被标出并给出「重命名 / 覆盖」选择",
+      "pass": true,
+      "detail": "conflicts=1"
+    },
+    {
+      "item": "⑦ 导入预览里能看到导入文件的梗概内容",
+      "pass": true,
+      "detail": "🌙 | 深夜电台 | 与本地同名 |  | 苏晚 · 朋友分享的深夜电台 |  | 朋友导出的深夜电台配"
+    },
+    {
+      "item": "⑧ 导入完成：重命名新建，同名不覆盖本地",
+      "pass": true,
+      "detail": "names=['深夜电台', '深夜歌单', '深夜电台 · 2', '朋友的深夜书房']"
+    },
+    {
+      "item": "⑨ 导入的直播间保留原配置（主播 / 标题 / 弹幕开关）",
+      "pass": true,
+      "detail": "hosts=['苏晚', '阿岚'] danmaku=[True, False]"
+    },
+    {
+      "item": "⑩ 导出弹层列出全部本地直播间，内置 / 自定义各有标记",
+      "pass": true,
+      "detail": "rows=13 local=13 badges=13"
+    },
+    {
+      "item": "⑪ 只有自定义直播间有删除按钮（内置不可删）",
+      "pass": true,
+      "detail": "del_buttons=3 custom=3"
+    },
+    {
+      "item": "⑫ 导出选中 1 个，生成可分享的 JSON 文件",
+      "pass": true,
+      "detail": "file=chatbuddy-live-rooms-20261208-2319.json count=1"
+    },
+    {
+      "item": "⑬ 导出文件里的条目能对上被选中的直播间",
+      "pass": true,
+      "detail": "picked='手冲咖啡实验台139' exported=['手冲咖啡实验台139']"
+    },
+    {
+      "item": "⑭ 在管理弹层删除自定义直播间成功",
+      "pass": true,
+      "detail": "deleted='朋友的深夜书房' remain=12"
+    },
+    {
+      "item": "⑮ 验收后清理干净（自定义直播间全部删除）",
+      "pass": true,
+      "detail": "before=10 after=10 removed=2"
+    }
+  ]
+}

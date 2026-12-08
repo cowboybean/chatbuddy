@@ -265,9 +265,32 @@ export function liveConfig() {
   return http.get('/live/config')
 }
 
-/** GET /api/v1/live/rooms —— 直播间卡片列表（全量，兼容旧逻辑） */
+/** GET /api/v1/live/rooms — 直播间卡片列表（全量，兼容旧逻辑） */
 export function listLiveRooms() {
   return http.get('/live/rooms')
+}
+
+// ---- V1.4.2 直播间管理：新增 / 导入 / 导出 / 删除 ----
+/** POST /api/v1/live/rooms —— 新增自定义直播间 */
+export function createLiveRoom(payload) {
+  return http.post('/live/rooms', payload)
+}
+
+/** GET /api/v1/live/rooms/export?ids= —— 导出选中直播间（留空导出全部） */
+export function exportLiveRooms(ids = []) {
+  return http.get('/live/rooms/export', {
+    params: { ids: (ids || []).join(',') },
+  })
+}
+
+/** POST /api/v1/live/rooms/import —— 导入（逐条 create | overwrite） */
+export function importLiveRooms(rooms) {
+  return http.post('/live/rooms/import', { rooms })
+}
+
+/** DELETE /api/v1/live/rooms/{id} —— 删除自定义直播间 */
+export function deleteLiveRoom(id) {
+  return http.delete(`/live/rooms/${encodeURIComponent(id)}`)
 }
 
 /** GET /api/v1/live/recommendations —— 每次推荐 9 个（V1.4.1，换一批重新随机） */

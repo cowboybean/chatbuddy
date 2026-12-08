@@ -1,6 +1,6 @@
 {
   "version": "V1.4",
-  "base": "http://127.0.0.1:8123/api/v1",
+  "base": "http://127.0.0.1:8126/api/v1",
   "results": [
     {
       "item": "① /live/config 返回计时配置",
@@ -30,7 +30,7 @@
     {
       "item": "⑥ enter(new) 建立 active 会话并生成开场轮",
       "pass": true,
-      "detail": "sid=live_56d22f5cd6f messages=1 trigger=enter"
+      "detail": "sid=live_4377b34613a messages=1 trigger=enter"
     },
     {
       "item": "⑦ 开场轮消息结构完整",
@@ -105,7 +105,7 @@
     {
       "item": "㉑ new 重开：清空旧聊天内容、只留新开场轮",
       "pass": true,
-      "detail": "messages=1 new_sid=live_0e8994dfe01"
+      "detail": "messages=1 new_sid=live_790edc9cf72"
     },
     {
       "item": "㉒ 不存在的直播间返回业务错误码",

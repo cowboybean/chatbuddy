@@ -28,6 +28,9 @@ from app.llm.ollama_client import OllamaClient
 from app.state import TaskLock, TaskType
 from app.utils.exceptions import BadRequestError, LockBusyError, NotFoundError, UpstreamError
 
+# 导出的 JSON 带 schema 标记，导入时用于兼容判断（未来格式升级可据此迁移）。
+ROOM_EXPORT_SCHEMA = "chatbuddy.live_rooms/v1"
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
@@ -42,6 +45,61 @@ def _json_loads(raw: Any, fallback: Any) -> Any:
         return json.loads(raw) if raw else fallback
     except (TypeError, ValueError):
         return fallback
+
+
+# ---------------------------------------------------------------- 直播间字段清洗
+# V1.4.1 设置更新、V1.4.2 新增 / 导入共用同一套清洗与校验，避免两处口径不一致。
+_ROOM_TEXT_LIMITS = {
+    "name": 40, "title": 120, "topic": 100,
+    "avatar": 8, "host_name": 40, "synopsis": 600,
+}
+_REQUIRED_ROOM_FIELDS = ("name", "host_name", "avatar")
+
+
+def _clean_room_patch(patch: dict[str, Any]) -> dict[str, Any]:
+    """把请求体里的直播间字段清洗成可直接落库的列值（未知字段忽略）。"""
+    updates: dict[str, Any] = {}
+    for field, limit in _ROOM_TEXT_LIMITS.items():
+        if field not in patch or patch.get(field) is None:
+            continue
+        value = _text(patch.get(field), limit)
+        if field in _REQUIRED_ROOM_FIELDS and not value:
+            raise BadRequestError(f"{field} 不能为空")
+        updates[field] = value
+
+    for field, upper in (("viewers_base", 10_000_000), ("likes_base", 100_000_000)):
+        if field not in patch or patch.get(field) is None:
+            continue
+        value = patch.get(field)
+        if isinstance(value, bool):
+            raise BadRequestError(f"{field} 必须是非负整数")
+        try:
+            number = int(value)
+        except (TypeError, ValueError) as exc:
+            raise BadRequestError(f"{field} 必须是非负整数") from exc
+        if number < 0 or number > upper:
+            raise BadRequestError(f"{field} 超出允许范围")
+        updates[field] = number
+
+    if patch.get("show_danmaku") is not None:
+        updates["show_danmaku"] = 1 if bool(patch.get("show_danmaku")) else 0
+
+    if "reserved_fields" in patch and patch.get("reserved_fields") is not None:
+        reserved = patch.get("reserved_fields")
+        if not isinstance(reserved, list):
+            raise BadRequestError("reserved_fields 必须是数组")
+        cleaned: list[dict[str, str]] = []
+        for item in reserved[:12]:
+            if not isinstance(item, dict):
+                continue
+            label = _text(item.get("label") or item.get("key"), 30)
+            value = _text(item.get("value"), 120)
+            key = _text(item.get("key") or label, 30)
+            if label or value:
+                cleaned.append({"key": key, "label": label or key, "value": value})
+        updates["reserved_fields"] = json.dumps(cleaned, ensure_ascii=False)
+
+    return updates
 
 
 # ---------------------------------------------------------------- 兜底素材
@@ -597,50 +655,7 @@ class LiveService:
         if row is None:
             raise NotFoundError("直播间不存在")
 
-        updates: dict[str, Any] = {}
-        limits = {
-            "name": 40, "title": 120, "topic": 100,
-            "avatar": 8, "host_name": 40, "synopsis": 600,
-        }
-        for field, limit in limits.items():
-            if field not in patch or patch.get(field) is None:
-                continue
-            value = _text(patch.get(field), limit)
-            if field in ("name", "host_name", "avatar") and not value:
-                raise BadRequestError(f"{field} 不能为空")
-            updates[field] = value
-
-        for field, upper in (("viewers_base", 10_000_000), ("likes_base", 100_000_000)):
-            if field not in patch or patch.get(field) is None:
-                continue
-            value = patch.get(field)
-            if isinstance(value, bool):
-                raise BadRequestError(f"{field} 必须是非负整数")
-            try:
-                number = int(value)
-            except (TypeError, ValueError) as exc:
-                raise BadRequestError(f"{field} 必须是非负整数") from exc
-            if number < 0 or number > upper:
-                raise BadRequestError(f"{field} 超出允许范围")
-            updates[field] = number
-
-        if patch.get("show_danmaku") is not None:
-            updates["show_danmaku"] = 1 if bool(patch.get("show_danmaku")) else 0
-
-        if "reserved_fields" in patch and patch.get("reserved_fields") is not None:
-            reserved = patch.get("reserved_fields")
-            if not isinstance(reserved, list):
-                raise BadRequestError("reserved_fields 必须是数组")
-            cleaned: list[dict[str, str]] = []
-            for item in reserved[:12]:
-                if not isinstance(item, dict):
-                    continue
-                label = _text(item.get("label") or item.get("key"), 30)
-                value = _text(item.get("value"), 120)
-                key = _text(item.get("key") or label, 30)
-                if label or value:
-                    cleaned.append({"key": key, "label": label or key, "value": value})
-            updates["reserved_fields"] = json.dumps(cleaned, ensure_ascii=False)
+        updates = _clean_room_patch(patch)
 
         if updates:
             updates["updated_at"] = _now()
@@ -650,6 +665,159 @@ class LiveService:
                 (*updates.values(), room_id),
             )
         return await self.get_settings(room_id)
+
+    # ============================================================ 新增 / 导入 / 导出 / 删除
+    async def _unique_room_name(self, base: str) -> str:
+        """同名自动加「· 2」「· 3」后缀，避免导入把本地已有直播间搅混。"""
+        rows = await self.db.fetch_all("SELECT name FROM live_rooms")
+        taken = {str((r or {}).get("name") or "") for r in rows}
+        name = base
+        index = 2
+        while name in taken and index < 100:
+            suffix = f" · {index}"
+            name = f"{base[: max(1, 40 - len(suffix))]}{suffix}"
+            index += 1
+        return name
+
+    async def _next_sort(self) -> int:
+        row = await self.db.fetch_one("SELECT COALESCE(MAX(sort), 0) AS m FROM live_rooms")
+        return int((row or {}).get("m") or 0) + 1
+
+    async def create_room(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """V1.4.2：用户手动新增一个自定义直播间（is_builtin=0）。"""
+        data = _clean_room_patch(payload)
+        for field in ("name", "host_name"):
+            if not data.get(field):
+                raise BadRequestError(f"{field} 不能为空")
+        data.setdefault("avatar", "🎙️")
+        data.setdefault("title", "")
+        data.setdefault("topic", "")
+        data.setdefault("synopsis", "")
+        data.setdefault("viewers_base", 0)
+        data.setdefault("likes_base", 0)
+        data["show_danmaku"] = int(data.get("show_danmaku", 1))
+        data["reserved_fields"] = data.get("reserved_fields") or "[]"
+
+        room_id = f"live_room_user_{uuid.uuid4().hex[:10]}"
+        now = _now()
+        data["name"] = await self._unique_room_name(data["name"])
+        columns = [
+            "id", "name", "title", "avatar", "host_name", "host_preset_id", "friend_profile_id",
+            "topic", "synopsis", "viewers_base", "likes_base", "reserved_fields", "show_danmaku",
+            "is_builtin", "status", "sort", "created_at", "updated_at",
+        ]
+        values = [
+            room_id, data["name"], data["title"], data["avatar"], data["host_name"], None, None,
+            data["topic"], data["synopsis"], data["viewers_base"], data["likes_base"],
+            data["reserved_fields"], data["show_danmaku"], 0, "live", await self._next_sort(),
+            now, now,
+        ]
+        await self.db.execute(
+            f"INSERT INTO live_rooms ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})",
+            tuple(values),
+        )
+        return await self.get_room(room_id)
+
+    def _export_item(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "source_id": row["id"],
+            "source": "builtin" if row.get("is_builtin") else "custom",
+            "name": row.get("name") or "",
+            "title": row.get("title") or "",
+            "avatar": row.get("avatar") or "🎙️",
+            "host_name": row.get("host_name") or "",
+            "topic": row.get("topic") or "",
+            "synopsis": row.get("synopsis") or "",
+            "viewers_base": int(row.get("viewers_base") or 0),
+            "likes_base": int(row.get("likes_base") or 0),
+            "show_danmaku": bool(row.get("show_danmaku", 1)),
+            "reserved_fields": _json_loads(row.get("reserved_fields"), []),
+        }
+
+    async def export_rooms(self, ids: list[str] | None = None) -> dict[str, Any]:
+        """V1.4.2：把一个或多个本地直播间导出成可分享的 JSON（不含聊天记录）。"""
+        rows = await self.db.fetch_all(
+            "SELECT * FROM live_rooms WHERE status = 'live' "
+            "ORDER BY is_builtin DESC, sort ASC, created_at ASC"
+        )
+        wanted = {str(x) for x in (ids or []) if x}
+        if wanted:
+            rows = [row for row in rows if row["id"] in wanted]
+        if not rows:
+            raise BadRequestError("没有可导出的直播间")
+        return {
+            "schema": ROOM_EXPORT_SCHEMA,
+            "app": "chatbuddy",
+            "exported_at": _now(),
+            "count": len(rows),
+            "rooms": [self._export_item(row) for row in rows],
+        }
+
+    async def import_rooms(self, items: list[Any]) -> dict[str, Any]:
+        """V1.4.2：导入别人导出的直播间。
+
+        每条可带 mode：
+        - create（默认）：新建一条自定义直播间，同名自动加「· 2」；
+        - overwrite：按 target_id 或同名找到本地直播间后覆盖其配置（保留 id / 内置标记 / 聊天记录）。
+        """
+        if not isinstance(items, list) or not items:
+            raise BadRequestError("导入内容为空")
+        created: list[str] = []
+        overwritten: list[str] = []
+        skipped: list[str] = []
+        for raw in items[:50]:
+            if not isinstance(raw, dict):
+                skipped.append("格式不正确的条目")
+                continue
+            data = _clean_room_patch(raw)
+            if not data.get("name"):
+                raise BadRequestError("name 不能为空")
+            mode = "overwrite" if str(raw.get("mode") or "") == "overwrite" else "create"
+            if mode == "overwrite":
+                target = None
+                target_id = str(raw.get("target_id") or "").strip()
+                if target_id:
+                    target = await self.db.fetch_one(
+                        "SELECT * FROM live_rooms WHERE id = ?", (target_id,)
+                    )
+                if target is None:
+                    target = await self.db.fetch_one(
+                        "SELECT * FROM live_rooms WHERE name = ? ORDER BY is_builtin DESC LIMIT 1",
+                        (data["name"],),
+                    )
+                if target is not None:
+                    data["updated_at"] = _now()
+                    columns = ", ".join(f"{key} = ?" for key in data)
+                    await self.db.execute(
+                        f"UPDATE live_rooms SET {columns} WHERE id = ?",
+                        (*data.values(), target["id"]),
+                    )
+                    overwritten.append(target["id"])
+                    continue
+            room = await self.create_room(raw)
+            created.append(room["id"])
+        return {
+            "created": created,
+            "overwritten": overwritten,
+            "skipped": skipped,
+            "total": len(created) + len(overwritten),
+            "rooms": [await self.get_settings(rid) for rid in (created + overwritten)],
+        }
+
+    async def delete_room(self, room_id: str) -> dict[str, Any]:
+        """V1.4.2：删除自定义直播间（连同其直播会话与消息）；内置直播间只允许改、不允许删。"""
+        row = await self.db.fetch_one("SELECT * FROM live_rooms WHERE id = ?", (room_id,))
+        if row is None:
+            raise NotFoundError("直播间不存在")
+        if row.get("is_builtin"):
+            raise BadRequestError("内置直播间不能删除，可在设置里修改")
+        sessions = await self.db.fetch_one(
+            "SELECT COUNT(*) AS n FROM live_sessions WHERE room_id = ?", (room_id,)
+        )
+        await self.db.execute("DELETE FROM live_messages WHERE room_id = ?", (room_id,))
+        await self.db.execute("DELETE FROM live_sessions WHERE room_id = ?", (room_id,))
+        await self.db.execute("DELETE FROM live_rooms WHERE id = ?", (room_id,))
+        return {"room_id": room_id, "deleted_sessions": int((sessions or {}).get("n") or 0)}
 
     async def config(self) -> dict[str, Any]:
         return {

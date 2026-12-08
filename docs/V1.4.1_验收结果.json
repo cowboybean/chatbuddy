@@ -1,6 +1,6 @@
 {
   "version": "V1.4.1",
-  "base": "http://127.0.0.1:8123/api/v1",
+  "base": "http://127.0.0.1:8126/api/v1",
   "results": [
     {
       "item": "① 内置直播间扩到 10 个（V1.4.1）",
@@ -35,12 +35,12 @@
     {
       "item": "⑦ 推荐接口默认返回 9 个直播间",
       "pass": true,
-      "detail": "n=9 ids=['live_room_builtin_linxiaoman', 'live_room_builtin_chengye', 'live_room_builtin_jiangyan', 'live_room_builtin_suwan', 'live_room_builtin_ruanruan', 'live_room_builtin_wenzhou', 'live_room_builtin_jinan', 'live_room_builtin_xiayou', 'live_room_builtin_guqing']"
+      "detail": "n=9 ids=['live_room_builtin_jiangyan', 'live_room_builtin_ruanruan', 'live_room_builtin_wenzhou', 'live_room_builtin_suwan', 'live_room_builtin_xiayou', 'live_room_builtin_guqing', 'live_room_builtin_chengye', 'live_room_builtin_xuxingye', 'live_room_builtin_jinan']"
     },
     {
       "item": "⑧ 同一批内不重复（10 个节目里随机漏掉 1 个）",
       "pass": true,
-      "detail": "ids=['live_room_builtin_linxiaoman', 'live_room_builtin_chengye', 'live_room_builtin_jiangyan', 'live_room_builtin_suwan', 'live_room_builtin_ruanruan', 'live_room_builtin_wenzhou', 'live_room_builtin_jinan', 'live_room_builtin_xiayou', 'live_room_builtin_guqing']"
+      "detail": "ids=['live_room_builtin_jiangyan', 'live_room_builtin_ruanruan', 'live_room_builtin_wenzhou', 'live_room_builtin_suwan', 'live_room_builtin_xiayou', 'live_room_builtin_guqing', 'live_room_builtin_chengye', 'live_room_builtin_xuxingye', 'live_room_builtin_jinan']"
     },
     {
       "item": "⑨ 推荐卡片字段与全量列表一致（可直接渲染）",
@@ -50,17 +50,17 @@
     {
       "item": "⑩ 池子够时 exclude 严格避开上一批（换一批不重复）",
       "pass": true,
-      "detail": "exclude=['live_room_builtin_linxiaoman', 'live_room_builtin_chengye', 'live_room_builtin_jiangyan'] batch2=['live_room_builtin_ruanruan', 'live_room_builtin_xiayou', 'live_room_builtin_jinan']"
+      "detail": "exclude=['live_room_builtin_jiangyan', 'live_room_builtin_ruanruan', 'live_room_builtin_wenzhou'] batch2=['live_room_builtin_xiayou', 'live_room_builtin_chengye', 'live_room_builtin_jinan']"
     },
     {
       "item": "⑪ batch_id 每次生成且不同（前端据此判断已刷新）",
       "pass": true,
-      "detail": "b1=d26afff6abfc b2=128634bf9753"
+      "detail": "b1=955a3556314a b2=0b6383d852c1"
     },
     {
       "item": "⑫ 刷新一批仍是 9 个不重复（9/10 时用其余节目补足）",
       "pass": true,
-      "detail": "n=9 ids=['live_room_builtin_linxiaoman', 'live_room_builtin_ruanruan', 'live_room_builtin_suwan', 'live_room_builtin_xuxingye', 'live_room_builtin_xiayou', 'live_room_builtin_wenzhou', 'live_room_builtin_jiangyan', 'live_room_builtin_guqing', 'live_room_builtin_chengye']"
+      "detail": "n=9 ids=['live_room_builtin_jiangyan', 'live_room_builtin_wenzhou', 'live_room_builtin_suwan', 'live_room_builtin_ruanruan', 'live_room_builtin_chengye', 'live_room_builtin_xuxingye', 'live_room_builtin_linxiaoman', 'live_room_builtin_guqing', 'live_room_builtin_xiayou']"
     },
     {
       "item": "⑬ count=10 时返回全部 10 个且不重复",

@@ -7,16 +7,18 @@ import Icon from './Icon.vue'
  * V1.4.1：直播间设置独立页面。
  * 覆盖基础信息、主题与内容梗概、观众与弹幕偏好、保留字段（第 5 项）四块。
  * 保存走 PUT /live/rooms/{id}/settings 部分更新，下一轮直播生效。
+ * V1.4.2：同一页面承担「新建直播间」——mode=create 时保存走 POST /live/rooms。
  */
 const store = useAppStore()
 const room = computed(() => store.liveRoom || {})
+const isCreate = computed(() => store.liveSettingsMode === 'create')
 const saving = ref(false)
 const loading = ref(true)
 const error = ref('')
 const snapshot = ref('')
-const form = ref(emptyForm())
+const form = ref(isCreate.value ? emptyForm(true) : emptyForm())
 
-function emptyForm() {
+function emptyForm(withDefaults = false) {
   return {
     name: '',
     title: '',
@@ -24,8 +26,8 @@ function emptyForm() {
     host_name: '',
     topic: '',
     synopsis: '',
-    viewers_base: 0,
-    likes_base: 0,
+    viewers_base: withDefaults ? 128 : 0,
+    likes_base: withDefaults ? 2048 : 0,
     show_danmaku: true,
     reserved_fields: [],
   }
@@ -51,6 +53,11 @@ function normalize(src = {}) {
 }
 
 onMounted(async () => {
+  if (isCreate.value) {
+    snapshot.value = JSON.stringify(form.value)
+    loading.value = false
+    return
+  }
   const data = await store.loadLiveRoomSettings(room.value.id)
   form.value = normalize(data || room.value)
   snapshot.value = JSON.stringify(form.value)
@@ -67,7 +74,10 @@ function removeReserved(index) {
   form.value.reserved_fields.splice(index, 1)
 }
 function back() {
-  if (dirty.value && !window.confirm('直播间设置还有未保存的修改，确定离开吗？')) return
+  const tip = isCreate.value
+    ? '新建的直播间还没保存，确定放弃吗？'
+    : '直播间设置还有未保存的修改，确定离开吗？'
+  if (dirty.value && !window.confirm(tip)) return
   store.closeLiveRoomSettings()
 }
 
@@ -114,15 +124,16 @@ async function save() {
 <template>
   <div class="live-settings-page">
     <div class="live-settings-head">
-      <button class="live-back" title="返回直播间" @click="back">
+      <button class="live-back" :title="isCreate ? '返回列表' : '返回直播间'" @click="back">
         <Icon name="back" :size="20" />
       </button>
       <div class="live-settings-title">
-        <h2>直播间设置</h2>
-        <p>{{ room.name || '当前直播间' }} · 修改后下一轮生效</p>
+        <h2>{{ isCreate ? '新建直播间' : '直播间设置' }}</h2>
+        <p v-if="isCreate">填好基础信息和内容，创建后直接开场</p>
+        <p v-else>{{ room.name || '当前直播间' }} · 修改后下一轮生效</p>
       </div>
       <button class="live-settings-save" :disabled="saving || loading" @click="save">
-        {{ saving ? '保存中…' : '保存' }}
+        {{ saving ? (isCreate ? '创建中…' : '保存中…') : (isCreate ? '创建' : '保存') }}
       </button>
     </div>
 

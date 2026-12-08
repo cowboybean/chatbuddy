@@ -70,6 +70,13 @@ export const useAppStore = defineStore('app', () => {
   const liveSettingsOpen = ref(false) // 旧版设置弹层标记（V1.4.1 改为独立页面，保留兼容）
   const liveBatchId = ref('') // 当前推荐批次
   const liveError = ref('')
+  // V1.4.2：直播间管理（新增 / 导入 / 导出 / 删除）
+  const liveSettingsMode = ref('edit') // edit | create
+  const liveAllRooms = ref([]) // 全量直播间（导入查重、导出勾选用）
+  const liveManagerOpen = ref(false) // 导出 / 管理弹层
+  const liveImportOpen = ref(false) // 导入预览弹层
+  const liveImportItems = ref([]) // 待导入条目（含冲突决策）
+  const liveImportFileName = ref('')
   let liveTimer = null
   let liveDeadline = 0
 
@@ -526,13 +533,97 @@ export const useAppStore = defineStore('app', () => {
   /** 打开直播间设置页（V1.4.1）。 */
   function openLiveRoomSettings() {
     if (!liveRoom.value?.id) return
+    liveSettingsMode.value = 'edit'
     liveView.value = 'settings'
     mobileView.value = 'content'
   }
 
   /** 从设置页返回直播间。 */
   function closeLiveRoomSettings() {
-    if (liveView.value === 'settings') liveView.value = 'room'
+    if (liveView.value !== 'settings') return
+    if (liveSettingsMode.value === 'create') {
+      // 新建取消：回到列表，清掉本次草稿
+      liveSettingsMode.value = 'edit'
+      liveRoom.value = null
+      liveView.value = 'list'
+      return
+    }
+    liveView.value = 'room'
+  }
+
+  // ------------------------------------------------------------ V1.4.2 直播间管理
+  /** 新建直播间：复用设置页，mode=create 时保存走 POST /live/rooms。 */
+  function startCreateLiveRoom() {
+    liveRoom.value = { id: '', name: '', is_new: true }
+    liveSettingsMode.value = 'create'
+    liveView.value = 'settings'
+    mobileView.value = 'content'
+  }
+
+  async function createLiveRoom(payload) {
+    try {
+      const res = await api.createLiveRoom(payload)
+      const room = res.data || {}
+      showNotice(`「${room.name}」已创建，正在开场…`)
+      liveSettingsMode.value = 'edit'
+      liveRoom.value = room
+      liveView.value = 'list'
+      await loadLiveRooms()
+      await enterLiveRoom(room.id, 'new')
+      return true
+    } catch (err) {
+      showNotice(err.message || '直播间创建失败')
+      return false
+    }
+  }
+
+  /** 全量直播间（不做推荐抽样），用于导入查重与导出勾选。 */
+  async function loadAllLiveRooms() {
+    try {
+      const res = await api.listLiveRooms()
+      liveAllRooms.value = res.data?.rooms || []
+    } catch {
+      liveAllRooms.value = []
+    }
+    return liveAllRooms.value
+  }
+
+  async function exportLiveRooms(ids = []) {
+    try {
+      const res = await api.exportLiveRooms(ids)
+      return res.data || null
+    } catch (err) {
+      showNotice(err.message || '导出失败')
+      return null
+    }
+  }
+
+  async function importLiveRooms(items) {
+    try {
+      const res = await api.importLiveRooms(items)
+      const data = res.data || {}
+      const created = (data.created || []).length
+      const overwritten = (data.overwritten || []).length
+      showNotice(`导入完成：新建 ${created} 个${overwritten ? `，覆盖 ${overwritten} 个` : ''}`)
+      await Promise.all([loadLiveRooms(), loadAllLiveRooms()])
+      return data
+    } catch (err) {
+      showNotice(err.message || '导入失败')
+      return null
+    }
+  }
+
+  async function deleteLiveRoom(id) {
+    try {
+      const room = liveAllRooms.value.find((item) => item.id === id)
+      await api.deleteLiveRoom(id)
+      showNotice(`已删除「${room?.name || '直播间'}」`)
+      await Promise.all([loadLiveRooms(), loadAllLiveRooms()])
+      return true
+    } catch (err) {
+      showNotice(err.message || '删除失败')
+      return false
+    }
   }
 
   /** 读取直播间设置（设置页初始化用）。 */
@@ -549,12 +640,13 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 保存直播间设置：支持全量对象或旧的保留字段数组。 */
+  /** 保存直播间设置：新增模式走创建接口，编辑模式走部分更新。 */
   async function saveLiveRoomSettings(payload) {
+    const body = Array.isArray(payload) ? { reserved_fields: payload } : payload
+    if (liveSettingsMode.value === 'create') return createLiveRoom(body)
     const id = liveRoomId()
     if (!id) return false
     try {
-      const body = Array.isArray(payload) ? { reserved_fields: payload } : payload
       const res = await api.saveLiveSettings(id, body)
       if (liveRoom.value && res.data) Object.assign(liveRoom.value, res.data)
       showNotice('直播间设置已保存（下一轮生效）')
@@ -571,6 +663,10 @@ export const useAppStore = defineStore('app', () => {
     liveView.value = 'list'
     liveChoiceOpen.value = false
     liveSettingsOpen.value = false
+    liveSettingsMode.value = 'edit'
+    liveManagerOpen.value = false
+    liveImportOpen.value = false
+    liveImportItems.value = []
     liveSessionId.value = ''
     liveMessages.value = []
     liveRoom.value = null
@@ -836,6 +932,10 @@ export const useAppStore = defineStore('app', () => {
     loadLiveRooms, refreshLiveRooms, openLiveRoom, enterLiveRoom, sendLiveRound, autoLiveRound,
     leaveLiveRoom, openLiveRoomSettings, closeLiveRoomSettings,
     loadLiveRoomSettings, saveLiveRoomSettings, resetLive, stopLiveTimer, startLiveTimer,
+    // V1.4.2 直播间管理
+    liveSettingsMode, liveAllRooms, liveManagerOpen, liveImportOpen, liveImportItems,
+    liveImportFileName, startCreateLiveRoom, createLiveRoom, loadAllLiveRooms,
+    exportLiveRooms, importLiveRooms, deleteLiveRoom,
     // 动态模型选择
     modelList, modelDefault, ollamaReachable, switchingModel, loadModels, switchModel,
   }
