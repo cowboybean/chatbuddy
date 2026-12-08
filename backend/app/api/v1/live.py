@@ -4,7 +4,7 @@
 不新增错误码与 HTTP 状态码。所有接口只增不改，V1.0~V1.3 既有接口不受影响。
 
 - GET    /live/rooms                    直播间卡片列表（全量，兼容 V1.4）
-- GET    /live/recommendations          每次推荐 3 个（V1.4.1，换一批）
+- GET    /live/recommendations          每次推荐 9 个（V1.4.1，换一批重新随机）
 - GET    /live/rooms/{id}               直播间详情（含 has_history / 当前会话）
 - POST   /live/rooms/{id}/enter         进入：new（清空重开）| resume（续播）
 - POST   /live/rooms/{id}/round         下一轮：user（发言）| timeout（超时自动）
@@ -64,10 +64,10 @@ async def live_config(request: Request) -> ApiResponse:
     return ok(await _svc(request).config())
 
 
-@router.get("/live/recommendations", response_model=ApiResponse, summary="每次推荐 3 个直播间（换一批）")
+@router.get("/live/recommendations", response_model=ApiResponse, summary="每次推荐 9 个直播间（换一批重新随机）")
 async def recommend_rooms(
     request: Request,
-    count: int = Query(3, ge=1, le=10),
+    count: int = Query(9, ge=1, le=10),
     exclude: str = Query("", max_length=600),
 ) -> ApiResponse:
     excluded = [item.strip() for item in (exclude or "").split(",") if item.strip()]

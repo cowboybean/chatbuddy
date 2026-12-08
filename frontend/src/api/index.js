@@ -270,8 +270,8 @@ export function listLiveRooms() {
   return http.get('/live/rooms')
 }
 
-/** GET /api/v1/live/recommendations —— 每次推荐 3 个（V1.4.1，换一批） */
-export function listLiveRecommendations(count = 3, exclude = []) {
+/** GET /api/v1/live/recommendations —— 每次推荐 9 个（V1.4.1，换一批重新随机） */
+export function listLiveRecommendations(count = 9, exclude = []) {
   return http.get('/live/recommendations', {
     params: { count, exclude: (exclude || []).join(',') },
   })

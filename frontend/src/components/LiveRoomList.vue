@@ -3,7 +3,7 @@ import { onMounted } from 'vue'
 import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 
-/** V1.4.1：发现 · 直播首页 —— 每次推荐 3 个直播间，点「换一批」重新抽取。 */
+/** V1.4.1：发现 · 直播首页 —— 每次推荐 9 个直播间，点「换一批」重新随机抽一批。 */
 const store = useAppStore()
 onMounted(() => { if (!store.liveRooms.length) store.loadLiveRooms() })
 function refresh() { store.refreshLiveRooms() }
@@ -13,8 +13,8 @@ function refresh() { store.refreshLiveRooms() }
   <div class="live-list-wrap">
     <div class="live-list-head">
       <div>
-        <h2>正在直播 · 为你推荐 3 个</h2>
-        <p>每次为你挑 3 个直播间，不合口味就换一批</p>
+        <h2>正在直播 · 为你推荐 9 个</h2>
+        <p>每次为你挑 9 个直播间，点「换一批」重新随机一遍</p>
       </div>
       <button class="live-refresh" title="换一批" @click="refresh">
         <Icon name="refresh" :size="15" />

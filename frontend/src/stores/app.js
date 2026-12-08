@@ -371,12 +371,12 @@ export const useAppStore = defineStore('app', () => {
 
   function liveRoomId() { return liveRoom.value?.id || '' }
 
-  /** V1.4.1：加载一批推荐（默认 3 个）；exclude 为上一批 id，用于「换一批」。 */
+  /** V1.4.1：加载一批推荐（默认 9 个）；exclude 为上一批 id，用于「换一批」。 */
   async function loadLiveRooms(exclude = []) {
     try {
       const [cfgRes, roomsRes] = await Promise.all([
         api.liveConfig(),
-        api.listLiveRecommendations(3, exclude),
+        api.listLiveRecommendations(9, exclude),
       ])
       liveWindowSeconds.value = Number(cfgRes.data?.window_seconds) || 180
       liveRooms.value = roomsRes.data?.rooms || []
@@ -387,7 +387,7 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 换一批：把当前 3 个 id 作为 exclude，尽量避开上一批。 */
+  /** 换一批：把当前这一批 id 作为 exclude，让后端重新随机抽一批。 */
   function refreshLiveRooms() {
     const exclude = liveRooms.value.map((room) => room.id).filter(Boolean)
     return loadLiveRooms(exclude)

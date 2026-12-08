@@ -210,19 +210,24 @@ class LiveService:
             result.append(item)
         return result
 
-    async def recommend_rooms(self, count: int = 3, exclude: list[str] | None = None) -> list[dict[str, Any]]:
-        """V1.4.1：随机推荐 count 个直播间；exclude 用于「换一批」避开上一批。
+    async def recommend_rooms(self, count: int = 9, exclude: list[str] | None = None) -> list[dict[str, Any]]:
+        """V1.4.1：随机推荐 count 个直播间（默认 9 个，即 10 个节目里随机漏掉 1 个）。
 
-        同批不重复；若剩余可选不足 count，则回退到全量池补足（仍保证同批不重复）。
+        exclude 为上一批 id：优先从没出现过的节目里抽；不够 count 时再用其余节目随机补足，
+        最后整体打乱。保证同批不重复，且每次刷新都是一次新的随机。
         """
         rooms = await self.list_rooms()
         if not rooms:
             return []
+        target = min(max(1, count), len(rooms))
         excluded = {str(x) for x in (exclude or []) if x}
-        pool = [room for room in rooms if room["id"] not in excluded]
-        if len(pool) < count:
-            pool = rooms
-        picked = random.sample(pool, min(max(1, count), len(pool)))
+        fresh = [room for room in rooms if room["id"] not in excluded]
+        picked = random.sample(fresh, min(target, len(fresh)))
+        if len(picked) < target:
+            taken = {room["id"] for room in picked}
+            rest = [room for room in rooms if room["id"] not in taken]
+            picked += random.sample(rest, min(target - len(picked), len(rest)))
+            random.shuffle(picked)
         return picked
 
     async def get_room(self, room_id: str) -> dict[str, Any]:
