@@ -175,6 +175,7 @@ CREATE TABLE IF NOT EXISTS app_state (
 -- ============================================================ V1.4（T1.42）发现 · 直播
 -- 直播间（节目）定义：一行 = 一个直播间卡片；is_builtin 标识系统内置节目。
 -- host_preset_id 指向预置库角色；friend_profile_id 为空时表示用户未加该主播为好友。
+-- synopsis 为主题与内容梗概（V1.4.1 设置页可编辑）；show_danmaku 控制详情页弹幕展示。
 -- reserved_fields 为 JSON 数组 [{key, label, value}]，在「直播间设置」里配置。
 CREATE TABLE IF NOT EXISTS live_rooms (
     id                TEXT PRIMARY KEY,
@@ -185,9 +186,11 @@ CREATE TABLE IF NOT EXISTS live_rooms (
     host_preset_id    TEXT,
     friend_profile_id TEXT,
     topic             TEXT NOT NULL DEFAULT '',
+    synopsis          TEXT NOT NULL DEFAULT '',
     viewers_base      INTEGER NOT NULL DEFAULT 0,
     likes_base        INTEGER NOT NULL DEFAULT 0,
     reserved_fields   TEXT NOT NULL DEFAULT '[]',
+    show_danmaku      INTEGER NOT NULL DEFAULT 1,
     is_builtin        INTEGER NOT NULL DEFAULT 0,
     status            TEXT NOT NULL DEFAULT 'live',
     sort              INTEGER NOT NULL DEFAULT 0,
@@ -292,6 +295,9 @@ class Database:
         await self._ensure_column("preset_companions", "gender", "TEXT NOT NULL DEFAULT '保密'")
         # V1.2：伴侣生日（可空，YYYY-MM-DD），预置种子不填
         await self._ensure_column("profiles", "birthday", "TEXT")
+        # V1.4.1：直播间主题与内容梗概、弹幕展示开关
+        await self._ensure_column("live_rooms", "synopsis", "TEXT NOT NULL DEFAULT ''")
+        await self._ensure_column("live_rooms", "show_danmaku", "INTEGER NOT NULL DEFAULT 1")
         await self._conn.commit()
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
@@ -301,7 +307,7 @@ class Database:
         await migrate_v11(self, gender_added=gender_added)
         # V1.2 幂等迁移：用户档案默认行 + 首启一次性迁移昵称
         await migrate_v12(self, first_run=first_v12)
-        # V1.4 幂等迁移：内置 1 个直播节目（每次启动按 profiles 现状刷新好友绑定）
+        # V1.4 幂等迁移：内置 10 个直播节目（每次启动按 profiles 现状刷新好友绑定）
         await migrate_v14(self)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 

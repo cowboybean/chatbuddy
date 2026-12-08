@@ -57,17 +57,18 @@ export const useAppStore = defineStore('app', () => {
   const discoverTab = ref('live') // T1.40：发现页当前项目 live | moments
 
   // ------------------------------------------------------------ V1.4 发现 · 直播
-  const liveRooms = ref([])
+  const liveRooms = ref([]) // V1.4.1：当前推荐批次的 3 个直播间
   const liveRoom = ref(null) // 当前直播间详情
   const liveSessionId = ref('')
   const liveMessages = ref([])
   const liveBusy = ref(false)
-  const liveView = ref('list') // list | room
+  const liveView = ref('list') // list | room | settings（V1.4.1）
   const liveWindowSeconds = ref(180)
   const liveCountdown = ref(0)
   const liveHasHistory = ref(false)
   const liveChoiceOpen = ref(false) // 退出重进：新开 / 续播 选择弹层
-  const liveSettingsOpen = ref(false) // 直播间设置弹层
+  const liveSettingsOpen = ref(false) // 旧版设置弹层标记（V1.4.1 改为独立页面，保留兼容）
+  const liveBatchId = ref('') // 当前推荐批次
   const liveError = ref('')
   let liveTimer = null
   let liveDeadline = 0
@@ -370,14 +371,26 @@ export const useAppStore = defineStore('app', () => {
 
   function liveRoomId() { return liveRoom.value?.id || '' }
 
-  async function loadLiveRooms() {
+  /** V1.4.1：加载一批推荐（默认 3 个）；exclude 为上一批 id，用于「换一批」。 */
+  async function loadLiveRooms(exclude = []) {
     try {
-      const [cfgRes, roomsRes] = await Promise.all([api.liveConfig(), api.listLiveRooms()])
+      const [cfgRes, roomsRes] = await Promise.all([
+        api.liveConfig(),
+        api.listLiveRecommendations(3, exclude),
+      ])
       liveWindowSeconds.value = Number(cfgRes.data?.window_seconds) || 180
       liveRooms.value = roomsRes.data?.rooms || []
+      liveBatchId.value = roomsRes.data?.batch_id || ''
     } catch {
       liveRooms.value = []
+      liveBatchId.value = ''
     }
+  }
+
+  /** 换一批：把当前 3 个 id 作为 exclude，尽量避开上一批。 */
+  function refreshLiveRooms() {
+    const exclude = liveRooms.value.map((room) => room.id).filter(Boolean)
+    return loadLiveRooms(exclude)
   }
 
   /** 点击卡片：有历史则弹「新开 / 续播」，无历史直接新开。 */
@@ -492,13 +505,40 @@ export const useAppStore = defineStore('app', () => {
     await loadLiveRooms()
   }
 
-  async function saveLiveRoomSettings(fields) {
+  /** 打开直播间设置页（V1.4.1）。 */
+  function openLiveRoomSettings() {
+    if (!liveRoom.value?.id) return
+    liveView.value = 'settings'
+    mobileView.value = 'content'
+  }
+
+  /** 从设置页返回直播间。 */
+  function closeLiveRoomSettings() {
+    if (liveView.value === 'settings') liveView.value = 'room'
+  }
+
+  /** 读取直播间设置（设置页初始化用）。 */
+  async function loadLiveRoomSettings(id = liveRoomId()) {
+    if (!id) return null
+    try {
+      const res = await api.getLiveSettings(id)
+      const data = res.data || null
+      if (data && liveRoom.value) Object.assign(liveRoom.value, data)
+      return data
+    } catch (err) {
+      showNotice(err.message || '直播间设置读取失败')
+      return null
+    }
+  }
+
+  /** 保存直播间设置：支持全量对象或旧的保留字段数组。 */
+  async function saveLiveRoomSettings(payload) {
     const id = liveRoomId()
     if (!id) return false
     try {
-      const res = await api.saveLiveSettings(id, fields)
-      if (liveRoom.value) liveRoom.value.reserved_fields = res.data?.reserved_fields || []
-      liveSettingsOpen.value = false
+      const body = Array.isArray(payload) ? { reserved_fields: payload } : payload
+      const res = await api.saveLiveSettings(id, body)
+      if (liveRoom.value && res.data) Object.assign(liveRoom.value, res.data)
       showNotice('直播间设置已保存（下一轮生效）')
       return true
     } catch (err) {
@@ -516,6 +556,7 @@ export const useAppStore = defineStore('app', () => {
     liveSessionId.value = ''
     liveMessages.value = []
     liveRoom.value = null
+    liveBatchId.value = ''
   }
 
   // ------------------------------------------------------------ 会话
@@ -773,9 +814,10 @@ export const useAppStore = defineStore('app', () => {
     // V1.4 发现 · 直播
     liveRooms, liveRoom, liveSessionId, liveMessages, liveBusy, liveView,
     liveWindowSeconds, liveCountdown, liveHasHistory, liveChoiceOpen,
-    liveSettingsOpen, liveError,
-    loadLiveRooms, openLiveRoom, enterLiveRoom, sendLiveRound, autoLiveRound,
-    leaveLiveRoom, saveLiveRoomSettings, resetLive, stopLiveTimer, startLiveTimer,
+    liveSettingsOpen, liveBatchId, liveError,
+    loadLiveRooms, refreshLiveRooms, openLiveRoom, enterLiveRoom, sendLiveRound, autoLiveRound,
+    leaveLiveRoom, openLiveRoomSettings, closeLiveRoomSettings,
+    loadLiveRoomSettings, saveLiveRoomSettings, resetLive, stopLiveTimer, startLiveTimer,
     // 动态模型选择
     modelList, modelDefault, ollamaReachable, switchingModel, loadModels, switchModel,
   }

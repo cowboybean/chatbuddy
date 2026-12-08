@@ -26,6 +26,7 @@ const lastRoomInfo = computed(() => {
   return { viewers: room.value.viewers || 0, likes: room.value.likes || 0 }
 })
 const canSend = computed(() => !store.liveBusy && !!store.liveSessionId && !!draft.value.trim())
+const showDanmaku = computed(() => room.value.show_danmaku !== false && room.value.show_danmaku !== 0)
 
 watch(() => store.liveMessages.length, async () => {
   await nextTick()
@@ -64,7 +65,7 @@ function payloadOf(m) {
           {{ room.friend?.is_friend ? '已加好友' : '未加好友' }}
         </span>
       </div>
-      <button class="live-settings-btn" title="直播间设置" @click="store.liveSettingsOpen = true">
+      <button class="live-settings-btn" title="直播间设置" @click="store.openLiveRoomSettings()">
         <Icon name="settings" :size="18" />
       </button>
     </div>
@@ -123,8 +124,8 @@ function payloadOf(m) {
             <p>{{ payloadOf(m).speech || m.content }}</p>
           </div>
 
-          <!-- ④ 热心观众弹幕 -->
-          <div class="live-block live-block-danmaku">
+          <!-- ④ 热心观众弹幕（可在直播间设置里关闭展示） -->
+          <div v-if="showDanmaku && (payloadOf(m).danmaku || []).length" class="live-block live-block-danmaku">
             <span class="live-block-label">热心观众弹幕</span>
             <div class="live-danmaku-list">
               <span v-for="(d, i) in (payloadOf(m).danmaku || [])" :key="i" class="live-danmaku">

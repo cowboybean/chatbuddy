@@ -265,9 +265,16 @@ export function liveConfig() {
   return http.get('/live/config')
 }
 
-/** GET /api/v1/live/rooms —— 直播间卡片列表 */
+/** GET /api/v1/live/rooms —— 直播间卡片列表（全量，兼容旧逻辑） */
 export function listLiveRooms() {
   return http.get('/live/rooms')
+}
+
+/** GET /api/v1/live/recommendations —— 每次推荐 3 个（V1.4.1，换一批） */
+export function listLiveRecommendations(count = 3, exclude = []) {
+  return http.get('/live/recommendations', {
+    params: { count, exclude: (exclude || []).join(',') },
+  })
 }
 
 /** GET /api/v1/live/rooms/{id} —— 详情（含 has_history / 好友标记 / 当前会话） */
@@ -297,11 +304,15 @@ export function leaveLiveRoom(id, sessionId) {
   return http.post(`/live/rooms/${encodeURIComponent(id)}/leave`, { session_id: sessionId })
 }
 
-/** PUT /api/v1/live/rooms/{id}/settings —— 保留字段配置 */
-export function saveLiveSettings(id, reservedFields) {
-  return http.put(`/live/rooms/${encodeURIComponent(id)}/settings`, {
-    reserved_fields: reservedFields,
-  })
+/** GET /api/v1/live/rooms/{id}/settings —— 直播间设置读取 */
+export function getLiveSettings(id) {
+  return http.get(`/live/rooms/${encodeURIComponent(id)}/settings`)
+}
+
+/** PUT /api/v1/live/rooms/{id}/settings —— 直播间设置保存（部分更新，兼容只传数组） */
+export function saveLiveSettings(id, payload) {
+  const body = Array.isArray(payload) ? { reserved_fields: payload } : payload
+  return http.put(`/live/rooms/${encodeURIComponent(id)}/settings`, body)
 }
 
 export default http

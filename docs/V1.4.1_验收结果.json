@@ -1,0 +1,139 @@
+{
+  "version": "V1.4.1",
+  "base": "http://127.0.0.1:8123/api/v1",
+  "results": [
+    {
+      "item": "① 内置直播间扩到 10 个（V1.4.1）",
+      "pass": true,
+      "detail": "builtin=10 names=['深夜电台', '甜品与旧书店', '阳台植物夜话', '夜跑路线分享', '插画边角的小涂鸦', '旧书摊摘抄', '球场复盘', '毛绒玩具夜聊', '深夜歌单', '手写贺卡时间']"
+    },
+    {
+      "item": "② 内置直播间 sort 为 1~10 且 id 唯一",
+      "pass": true,
+      "detail": "sorts=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+    },
+    {
+      "item": "③ 10 个主播取自预置库且互不重复",
+      "pass": true,
+      "detail": "hosts=['pc_02', 'pc_01', 'pc_03', 'pc_05', 'pc_06', 'pc_09', 'pc_11', 'pc_13', 'pc_14', 'pc_16']"
+    },
+    {
+      "item": "④ 每个直播间都有主题与内容梗概",
+      "pass": true,
+      "detail": "empty_synopsis=[]"
+    },
+    {
+      "item": "⑤ 卡片刻度字段（viewers/likes）+ 弹幕开关就位",
+      "pass": true,
+      "detail": "sample={'viewers': 1306, 'likes': 42371, 'show_danmaku': True}"
+    },
+    {
+      "item": "⑥ 原「深夜电台」保留为 sort=1、主播仍为苏晚 pc_02",
+      "pass": true,
+      "detail": "name=深夜电台 sort=1 host=苏晚"
+    },
+    {
+      "item": "⑦ 推荐接口默认返回 3 个直播间",
+      "pass": true,
+      "detail": "n=3 ids=['live_room_builtin_wenzhou', 'live_room_builtin_linxiaoman', 'live_room_builtin_jinan']"
+    },
+    {
+      "item": "⑧ 同一批内不重复",
+      "pass": true,
+      "detail": "ids=['live_room_builtin_wenzhou', 'live_room_builtin_linxiaoman', 'live_room_builtin_jinan']"
+    },
+    {
+      "item": "⑨ 推荐卡片字段与全量列表一致（可直接渲染）",
+      "pass": true,
+      "detail": "fields=['avatar', 'created_at', 'friend', 'friend_profile_id', 'host_name', 'host_preset_id', 'id', 'is_builtin', 'likes', 'likes_base', 'name', 'reserved_fields', 'show_danmaku', 'sort', 'status', 'synopsis', 'title', 'topic', 'updated_at', 'viewers', 'viewers_base']"
+    },
+    {
+      "item": "⑩ 换一批（exclude 上一批）不与上一批重复",
+      "pass": true,
+      "detail": "batch1=['live_room_builtin_wenzhou', 'live_room_builtin_linxiaoman', 'live_room_builtin_jinan'] batch2=['live_room_builtin_chengye', 'live_room_builtin_ruanruan', 'live_room_builtin_guqing']"
+    },
+    {
+      "item": "⑪ batch_id 每次生成且不同（前端据此刷新）",
+      "pass": true,
+      "detail": "b1=e93d78a8ab59 b2=63bddb0bbdea"
+    },
+    {
+      "item": "⑫ count=10 时按池上限返回且不重复",
+      "pass": true,
+      "detail": "n=10"
+    },
+    {
+      "item": "⑬ count 越界被参数校验拒绝（不新增错误码）",
+      "pass": true,
+      "detail": "code=1002 status=200"
+    },
+    {
+      "item": "⑭ exclude 含不存在 id 时忽略并正常返回",
+      "pass": true,
+      "detail": "code=0"
+    },
+    {
+      "item": "⑮ 设置读取返回全部设置字段",
+      "pass": true,
+      "detail": "keys=['avatar', 'host_name', 'likes_base', 'name', 'reserved_fields', 'room_id', 'show_danmaku', 'synopsis', 'title', 'topic', 'updated_at', 'viewers_base']"
+    },
+    {
+      "item": "⑯ 部分更新只改目标字段，其余保持不变",
+      "pass": true,
+      "detail": "title=苏晚 · 今晚只聊一件事 name=深夜电台"
+    },
+    {
+      "item": "⑰ 全字段保存并可回读（含梗概与弹幕开关）",
+      "pass": true,
+      "detail": "viewers=1500 danmaku=False"
+    },
+    {
+      "item": "⑱ 保存后详情页与列表同步生效（设置不再只写弹层）",
+      "pass": true,
+      "detail": "title=苏晚 · 今晚只聊一件事 danmaku=False"
+    },
+    {
+      "item": "⑲ 空名称被拒绝",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "⑳ 负观众数被拒绝",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "㉑ reserved_fields 非数组被拒绝（沿用 1002 参数错误）",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "㉒ 不存在直播间的设置返回业务错误（1004）",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "㉓ 仅传 reserved_fields 的旧载荷仍可用且不动其它字段",
+      "pass": true,
+      "detail": "reserved=[{'key': 'bgm', 'label': '背景音乐', 'value': '雨声'}]"
+    },
+    {
+      "item": "㉔ 设置改动后每轮仍固定 5 项结构化内容",
+      "pass": true,
+      "detail": "keys=['danmaku', 'reserved', 'room_info', 'round_no', 'scene', 'speech', 'trigger']"
+    },
+    {
+      "item": "㉕ 保留字段仍是每轮第 5 项（设置页数据贯通到生成）",
+      "pass": true,
+      "detail": "reserved=[{'key': 'bgm', 'label': '背景音乐', 'value': '雨声'}]"
+    },
+    {
+      "item": "㉖ 既有接口 /status /profiles /live/config 不受影响",
+      "pass": true,
+      "detail": "version=1.3.1 window=180"
+    }
+  ],
+  "passed": 26,
+  "total": 26,
+  "all_pass": true
+}

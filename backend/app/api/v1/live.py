@@ -3,16 +3,20 @@
 前缀 /api/v1/live，统一响应外壳 code/message/data，沿用既有错误码（Q12），
 不新增错误码与 HTTP 状态码。所有接口只增不改，V1.0~V1.3 既有接口不受影响。
 
-- GET    /live/rooms                    直播间卡片列表（含好友标记）
-- GET    /live/rooms/{id}              直播间详情（含 has_history / 当前会话）
-- POST   /live/rooms/{id}/enter        进入：new（清空重开）| resume（续播）
-- POST   /live/rooms/{id}/round        下一轮：user（发言）| timeout（超时自动）
-- GET    /live/rooms/{id}/messages     当前会话历史
-- POST   /live/rooms/{id}/leave        退出（关闭会话、保留消息）
-- PUT    /live/rooms/{id}/settings     直播间设置（保留字段）
-- GET    /live/config                  窗口秒数等前端计时配置
+- GET    /live/rooms                    直播间卡片列表（全量，兼容 V1.4）
+- GET    /live/recommendations          每次推荐 3 个（V1.4.1，换一批）
+- GET    /live/rooms/{id}               直播间详情（含 has_history / 当前会话）
+- POST   /live/rooms/{id}/enter         进入：new（清空重开）| resume（续播）
+- POST   /live/rooms/{id}/round         下一轮：user（发言）| timeout（超时自动）
+- GET    /live/rooms/{id}/messages      当前会话历史
+- POST   /live/rooms/{id}/leave         退出（关闭会话、保留消息）
+- GET    /live/rooms/{id}/settings      直播间设置读取（V1.4.1）
+- PUT    /live/rooms/{id}/settings      直播间设置保存（V1.4.1，部分更新）
+- GET    /live/config                   窗口秒数等前端计时配置
 """
 from __future__ import annotations
+
+import uuid
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
@@ -41,12 +45,38 @@ class LeavePayload(BaseModel):
 
 
 class SettingsPayload(BaseModel):
-    reserved_fields: list = Field(default_factory=list)
+    """V1.4.1：直播间设置页全量/部分更新；所有字段可选，旧版只传 reserved_fields 仍兼容。"""
+
+    name: str | None = Field(default=None, max_length=40)
+    title: str | None = Field(default=None, max_length=120)
+    avatar: str | None = Field(default=None, max_length=8)
+    host_name: str | None = Field(default=None, max_length=40)
+    topic: str | None = Field(default=None, max_length=100)
+    synopsis: str | None = Field(default=None, max_length=600)
+    viewers_base: int | None = Field(default=None, ge=0, le=10_000_000)
+    likes_base: int | None = Field(default=None, ge=0, le=100_000_000)
+    show_danmaku: bool | None = None
+    reserved_fields: list | None = None
 
 
 @router.get("/live/config", response_model=ApiResponse, summary="直播计时配置")
 async def live_config(request: Request) -> ApiResponse:
     return ok(await _svc(request).config())
+
+
+@router.get("/live/recommendations", response_model=ApiResponse, summary="每次推荐 3 个直播间（换一批）")
+async def recommend_rooms(
+    request: Request,
+    count: int = Query(3, ge=1, le=10),
+    exclude: str = Query("", max_length=600),
+) -> ApiResponse:
+    excluded = [item.strip() for item in (exclude or "").split(",") if item.strip()]
+    rooms = await _svc(request).recommend_rooms(count, excluded)
+    return ok({
+        "rooms": rooms,
+        "total": len(rooms),
+        "batch_id": uuid.uuid4().hex[:12],
+    })
 
 
 @router.get("/live/rooms", response_model=ApiResponse, summary="直播节目 / 直播间卡片列表")
@@ -89,6 +119,12 @@ async def leave_room(room_id: str, payload: LeavePayload, request: Request) -> A
     return ok(await _svc(request).leave_room(room_id, payload.session_id))
 
 
-@router.put("/live/rooms/{room_id}/settings", response_model=ApiResponse, summary="直播间设置（保留字段）")
+@router.get("/live/rooms/{room_id}/settings", response_model=ApiResponse, summary="直播间设置读取")
+async def get_settings(room_id: str, request: Request) -> ApiResponse:
+    return ok(await _svc(request).get_settings(room_id))
+
+
+@router.put("/live/rooms/{room_id}/settings", response_model=ApiResponse, summary="直播间设置保存（部分更新）")
 async def update_settings(room_id: str, payload: SettingsPayload, request: Request) -> ApiResponse:
-    return ok(await _svc(request).update_settings(room_id, payload.reserved_fields))
+    patch = payload.model_dump(exclude_unset=True)
+    return ok(await _svc(request).update_settings(room_id, patch))

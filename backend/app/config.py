@@ -69,6 +69,9 @@ class Settings:
     OLLAMA_CONNECT_TIMEOUT: float = 5.0
     OLLAMA_READ_TIMEOUT: float = 300.0
     OLLAMA_PRELOAD_ON_STARTUP: bool = True
+    # V1.4.1：思考型模型（qwen3 等）默认会把 num_predict 全用在 reasoning 上，
+    # 导致 content 为空、直播只能走兜底文案。默认关闭思考，需要时可置 1 打开。
+    OLLAMA_THINK: bool = False
 
     # ---- 上下文裁剪（T1.3）：4K 窗口，按轮数 + 长度双阈值 ----
     CONTEXT_MAX_TURNS: int = 20
@@ -121,6 +124,7 @@ class Settings:
         set_(self, "OLLAMA_CONNECT_TIMEOUT", _float("OLLAMA_CONNECT_TIMEOUT", self.OLLAMA_CONNECT_TIMEOUT))
         set_(self, "OLLAMA_READ_TIMEOUT", _float("OLLAMA_READ_TIMEOUT", self.OLLAMA_READ_TIMEOUT))
         set_(self, "OLLAMA_PRELOAD_ON_STARTUP", _bool("OLLAMA_PRELOAD_ON_STARTUP", self.OLLAMA_PRELOAD_ON_STARTUP))
+        set_(self, "OLLAMA_THINK", _bool("OLLAMA_THINK", self.OLLAMA_THINK))
         set_(self, "CONTEXT_MAX_TURNS", _int("CONTEXT_MAX_TURNS", self.CONTEXT_MAX_TURNS))
         set_(self, "CONTEXT_MAX_CHARS", _int("CONTEXT_MAX_CHARS", self.CONTEXT_MAX_CHARS))
         set_(self, "MAX_MESSAGE_CHARS", _int("MAX_MESSAGE_CHARS", self.MAX_MESSAGE_CHARS))

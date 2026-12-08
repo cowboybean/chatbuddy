@@ -174,59 +174,191 @@ async def migrate_v12(db: "Database", *, first_run: bool = False) -> None:
     logger.info("[migrate] V1.1 -> V1.2: my_nickname migrated to user_profile.nickname")
 
 
-# ---------------------------------------------------------------- V1.4（T1.42）
-# 系统内置的唯一一个直播节目。主播绑定预置库角色「苏晚 pc_02」（深夜电台撰稿人，
-# 与「直播间主播」人设天然契合）。friend_profile_id 不写死：每次启动按 profiles
-# 中是否已把该预置角色添加为伴侣动态刷新，保证「已加好友 / 未加好友」判定实时准确。
-BUILTIN_LIVE_ROOM = {
-    "id": "live_room_builtin_suwan",
-    "name": "深夜电台",
-    "title": "苏晚的深夜电台 · 今晚聊聊那些没说出口的话",
-    "avatar": "🌙",
-    "host_name": "苏晚",
-    "host_preset_id": "pc_02",
-    "topic": "深夜电台 / 安静聊天 / 听众来信",
-    "viewers_base": 1286,
-    "likes_base": 42318,
-    "reserved_fields": "[]",
-}
+# ---------------------------------------------------------------- V1.4 / V1.4.1（T1.42 / T1.50）
+# 系统内置的 10 个直播节目，主播均来自预置伴侣库（16 位中选 10 位）。
+# 「深夜电台 / 苏晚」为 V1.4 原有节目，V1.4.1 保留并顺延为 sort=1，其余 9 个新增。
+# friend_profile_id 不写死：每次启动按 profiles 中是否已把该预置角色添加为伴侣动态刷新，
+# 保证「已加好友 / 未加好友」判定实时准确。
+BUILTIN_LIVE_ROOMS = [
+    {
+        "id": "live_room_builtin_suwan",
+        "name": "深夜电台",
+        "title": "苏晚的深夜电台 · 今晚聊聊那些没说出口的话",
+        "avatar": "🌙",
+        "host_name": "苏晚",
+        "host_preset_id": "pc_02",
+        "topic": "深夜电台 / 安静聊天 / 听众来信",
+        "synopsis": "凌晨一点的电台，苏晚读听众来信，也聊聊那些白天没说出口的话。",
+        "viewers_base": 1286,
+        "likes_base": 42318,
+        "sort": 1,
+    },
+    {
+        "id": "live_room_builtin_linxiaoman",
+        "name": "甜品与旧书店",
+        "title": "林小满的周末面包店 · 今天也有刚出炉的可颂",
+        "avatar": "🌸",
+        "host_name": "林小满",
+        "host_preset_id": "pc_01",
+        "topic": "甜品 / 旧书店 / 周末散步",
+        "synopsis": "林小满把周末逛到的面包店和旧书店搬进直播间，边吃边聊最近读到的一本书。",
+        "viewers_base": 864,
+        "likes_base": 18720,
+        "sort": 2,
+    },
+    {
+        "id": "live_room_builtin_guqing",
+        "name": "阳台植物夜话",
+        "title": "顾清的绿植时间 · 给每盆植物起个名字",
+        "avatar": "🍃",
+        "host_name": "顾清",
+        "host_preset_id": "pc_03",
+        "topic": "植物 / 慢生活 / 阳台",
+        "synopsis": "顾清在阳台给十几盆绿植浇水，聊哪盆又长了新叶，也聊怎么把日子过慢一点。",
+        "viewers_base": 632,
+        "likes_base": 12080,
+        "sort": 3,
+    },
+    {
+        "id": "live_room_builtin_xiayou",
+        "name": "夜跑路线分享",
+        "title": "夏柚的夜跑电台 · 二十条没走完的徒步路线",
+        "avatar": "🍊",
+        "host_name": "夏柚",
+        "host_preset_id": "pc_05",
+        "topic": "跑步 / 徒步 / 城市夜景",
+        "synopsis": "夏柚刚跑完五公里，边拉伸边分享最近发现的城市夜跑路线和没走完的徒步计划。",
+        "viewers_base": 1052,
+        "likes_base": 26430,
+        "sort": 4,
+    },
+    {
+        "id": "live_room_builtin_xuxingye",
+        "name": "插画边角的小涂鸦",
+        "title": "许星野的冷笑话画室 · 画稿边角藏了什么",
+        "avatar": "✨",
+        "host_name": "许星野",
+        "host_preset_id": "pc_06",
+        "topic": "插画 / 冷笑话 / 创作",
+        "synopsis": "许星野边画稿边讲冷笑话，镜头会扫过画纸边角那些给朋友的小涂鸦。",
+        "viewers_base": 918,
+        "likes_base": 21050,
+        "sort": 5,
+    },
+    {
+        "id": "live_room_builtin_jiangyan",
+        "name": "旧书摊摘抄",
+        "title": "江砚的旧书摊 · 今天翻到哪一页",
+        "avatar": "📖",
+        "host_name": "江砚",
+        "host_preset_id": "pc_09",
+        "topic": "阅读 / 摘抄 / 旧书",
+        "synopsis": "江砚在旧书摊前站了一下午，挑几段摘抄念给直播间的人听，也说说为什么划了线。",
+        "viewers_base": 745,
+        "likes_base": 15360,
+        "sort": 6,
+    },
+    {
+        "id": "live_room_builtin_chengye",
+        "name": "球场复盘",
+        "title": "程野的周末球场 · 输了球也请全场喝饮料",
+        "avatar": "🏀",
+        "host_name": "程野",
+        "host_preset_id": "pc_11",
+        "topic": "篮球 / 球场 / 周末",
+        "synopsis": "程野刚打完一场球，坐下来复盘最后那个球，顺便聊聊球场上最吵的那个人。",
+        "viewers_base": 1374,
+        "likes_base": 33780,
+        "sort": 7,
+    },
+    {
+        "id": "live_room_builtin_ruanruan",
+        "name": "毛绒玩具夜聊",
+        "title": "阮软的玩偶架 · 三只不同年份的小熊",
+        "avatar": "🧸",
+        "host_name": "阮软",
+        "host_preset_id": "pc_13",
+        "topic": "毛绒玩具 / 校园 / 夜聊",
+        "synopsis": "阮软把书包上的三只小熊排成一排，讲它们分别是哪一年挂上去的，以及背后的故事。",
+        "viewers_base": 1108,
+        "likes_base": 28940,
+        "sort": 8,
+    },
+    {
+        "id": "live_room_builtin_jinan",
+        "name": "深夜歌单",
+        "title": "纪南的深夜散步歌单 · 给心情配一首歌",
+        "avatar": "🎧",
+        "host_name": "纪南",
+        "host_preset_id": "pc_14",
+        "topic": "音乐 / 歌单 / 深夜散步",
+        "synopsis": "纪南戴着耳机在夜里散步，按直播间的情绪即时配歌，也讲讲每首歌背后的场景。",
+        "viewers_base": 990,
+        "likes_base": 24110,
+        "sort": 9,
+    },
+    {
+        "id": "live_room_builtin_wenzhou",
+        "name": "手写贺卡时间",
+        "title": "闻舟的旧书桌 · 不急不躁把话说完",
+        "avatar": "🌊",
+        "host_name": "闻舟",
+        "host_preset_id": "pc_16",
+        "topic": "手写 / 贺卡 / 老朋友",
+        "synopsis": "闻舟在旧书桌前写今年的贺卡，聊那些每年都寄一张卡的老朋友，也听你把话慢慢说完。",
+        "viewers_base": 688,
+        "likes_base": 16420,
+        "sort": 10,
+    },
+]
+
+# 兼容 V1.4 旧引用（v14_smoke 等按单个内置节目断言）
+BUILTIN_LIVE_ROOM = BUILTIN_LIVE_ROOMS[0]
 
 
 async def migrate_v14(db: "Database") -> str:
-    """V1.4 幂等迁移：内置 1 个直播节目 + 刷新好友绑定。
+    """V1.4 / V1.4.1 幂等迁移：内置 10 个直播节目 + 刷新好友绑定。
 
     1. live_rooms 缺内置行时插入（INSERT OR IGNORE，不覆盖用户后续改名 / 设置）；
-    2. 每次启动按 profiles.preset_id 刷新 friend_profile_id：
+    2. 旧库中已存在的内置行若 synopsis 为空，补一次内容梗概（不覆盖用户已编辑值）；
+    3. 每次启动按 profiles.preset_id 刷新 friend_profile_id：
        用户把该主播加为伴侣 → 记下 profile_id（进入直播间时加载聊天记录摘要）；
        删除该伴侣或从未添加 → 置空（不加载聊天记录）。
-    3. 不改动 V1.0~V1.3 任何表已有列与数据，可重复执行。
+    4. 不改动 V1.0~V1.4 任何表已有列与数据，可重复执行。
 
-    返回内置直播间 id，供启动日志与验收脚本使用。
+    返回主内置直播间 id（深夜电台），供启动日志与旧验收脚本使用。
     """
     now = _now()
-    room = BUILTIN_LIVE_ROOM
-    await db.execute(
-        "INSERT OR IGNORE INTO live_rooms "
-        "(id, name, title, avatar, host_name, host_preset_id, friend_profile_id, topic, "
-        " viewers_base, likes_base, reserved_fields, is_builtin, status, sort, "
-        " created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 1, 'live', 1, ?, ?)",
-        (
-            room["id"], room["name"], room["title"], room["avatar"], room["host_name"],
-            room["host_preset_id"], room["topic"], room["viewers_base"],
-            room["likes_base"], room["reserved_fields"], now, now,
-        ),
-    )
-    friend = await db.fetch_one(
-        "SELECT id FROM profiles WHERE preset_id = ? ORDER BY created_at ASC LIMIT 1",
-        (room["host_preset_id"],),
-    )
-    friend_id = friend["id"] if friend else None
-    await db.execute(
-        "UPDATE live_rooms SET friend_profile_id = ? WHERE id = ? AND is_builtin = 1",
-        (friend_id, room["id"]),
-    )
+    for room in BUILTIN_LIVE_ROOMS:
+        await db.execute(
+            "INSERT OR IGNORE INTO live_rooms "
+            "(id, name, title, avatar, host_name, host_preset_id, friend_profile_id, topic, "
+            " synopsis, viewers_base, likes_base, reserved_fields, show_danmaku, "
+            " is_builtin, status, sort, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, '[]', 1, 1, 'live', ?, ?, ?)",
+            (
+                room["id"], room["name"], room["title"], room["avatar"], room["host_name"],
+                room["host_preset_id"], room["topic"], room["synopsis"],
+                room["viewers_base"], room["likes_base"], room["sort"], now, now,
+            ),
+        )
+        # 旧库：V1.4 的「深夜电台」行没有 synopsis，首次升级补上；用户改过则保留
+        await db.execute(
+            "UPDATE live_rooms SET synopsis = ? "
+            "WHERE id = ? AND TRIM(COALESCE(synopsis, '')) = ''",
+            (room["synopsis"], room["id"]),
+        )
+        friend = await db.fetch_one(
+            "SELECT id FROM profiles WHERE preset_id = ? ORDER BY created_at ASC LIMIT 1",
+            (room["host_preset_id"],),
+        )
+        friend_id = friend["id"] if friend else None
+        await db.execute(
+            "UPDATE live_rooms SET friend_profile_id = ? WHERE id = ? AND is_builtin = 1",
+            (friend_id, room["id"]),
+        )
     logger.info(
-        f"[migrate] V1.4 ready: builtin_room={room['id']} friend={'yes' if friend_id else 'no'}"
+        f"[migrate] V1.4.1 ready: builtin_rooms={len(BUILTIN_LIVE_ROOMS)} "
+        f"primary={BUILTIN_LIVE_ROOMS[0]['id']}"
     )
-    return room["id"]
+    return BUILTIN_LIVE_ROOMS[0]["id"]

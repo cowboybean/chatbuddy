@@ -119,6 +119,10 @@ class OllamaClient:
             "keep_alive": self.keep_alive,
             "options": options,
         }
+        # V1.4.1：思考型模型默认关闭思考，避免 num_predict 被 reasoning 全部吃掉、
+        # 正文为空（直播会退回兜底文案）。旧版 Ollama 忽略该字段，不做版本判断。
+        if not settings.OLLAMA_THINK:
+            payload["think"] = False
         payload.update(extra)
         return payload
 

@@ -3,20 +3,22 @@ import { onMounted } from 'vue'
 import { useAppStore } from '../stores'
 import Icon from './Icon.vue'
 
-/** V1.4 T1.46：发现 · 直播首页 —— 目前正在直播的伴侣直播间卡片列表。 */
+/** V1.4.1：发现 · 直播首页 —— 每次推荐 3 个直播间，点「换一批」重新抽取。 */
 const store = useAppStore()
 onMounted(() => { if (!store.liveRooms.length) store.loadLiveRooms() })
+function refresh() { store.refreshLiveRooms() }
 </script>
 
 <template>
   <div class="live-list-wrap">
     <div class="live-list-head">
       <div>
-        <h2>正在直播</h2>
-        <p>挑一个直播间进去坐坐，主播会和你聊天</p>
+        <h2>正在直播 · 为你推荐 3 个</h2>
+        <p>每次为你挑 3 个直播间，不合口味就换一批</p>
       </div>
-      <button class="live-refresh" title="刷新" @click="store.loadLiveRooms()">
-        <Icon name="refresh" :size="16" />
+      <button class="live-refresh" title="换一批" @click="refresh">
+        <Icon name="refresh" :size="15" />
+        <span>换一批</span>
       </button>
     </div>
 
@@ -42,6 +44,7 @@ onMounted(() => { if (!store.liveRooms.length) store.loadLiveRooms() })
         <div class="live-card-body">
           <h3>{{ room.name }}</h3>
           <p class="live-card-title">{{ room.title || room.topic }}</p>
+          <p v-if="room.synopsis" class="live-card-synopsis">{{ room.synopsis }}</p>
           <div class="live-card-meta">
             <span class="live-host"><b>{{ room.host_name }}</b> · 主播</span>
             <span

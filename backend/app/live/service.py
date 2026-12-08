@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import re
 import uuid
 from datetime import datetime, timezone
@@ -184,8 +185,10 @@ class LiveService:
     def _room_dict(self, row: dict[str, Any], friend: dict[str, Any] | None = None) -> dict[str, Any]:
         item = dict(row)
         item["is_builtin"] = bool(row.get("is_builtin"))
+        item["show_danmaku"] = bool(row.get("show_danmaku", 1))
         item["reserved_fields"] = _json_loads(row.get("reserved_fields"), [])
         item["friend"] = friend or {"is_friend": False, "friend_profile_id": None, "has_chat_summary": False}
+        item.setdefault("synopsis", "")
         return item
 
     async def list_rooms(self) -> list[dict[str, Any]]:
@@ -206,6 +209,21 @@ class LiveService:
             item["likes"] = int(row["likes_base"]) + rounds * 53
             result.append(item)
         return result
+
+    async def recommend_rooms(self, count: int = 3, exclude: list[str] | None = None) -> list[dict[str, Any]]:
+        """V1.4.1：随机推荐 count 个直播间；exclude 用于「换一批」避开上一批。
+
+        同批不重复；若剩余可选不足 count，则回退到全量池补足（仍保证同批不重复）。
+        """
+        rooms = await self.list_rooms()
+        if not rooms:
+            return []
+        excluded = {str(x) for x in (exclude or []) if x}
+        pool = [room for room in rooms if room["id"] not in excluded]
+        if len(pool) < count:
+            pool = rooms
+        picked = random.sample(pool, min(max(1, count), len(pool)))
+        return picked
 
     async def get_room(self, room_id: str) -> dict[str, Any]:
         row = await self.db.fetch_one("SELECT * FROM live_rooms WHERE id = ?", (room_id,))
@@ -266,9 +284,14 @@ class LiveService:
     def _system_prompt(self, room: dict[str, Any], summary: str) -> str:
         host = room.get("host_name") or "主播"
         topic = room.get("topic") or "日常聊天"
+        synopsis = _text(room.get("synopsis"), 600)
         bits = [
             f"你是「{host}」，正在自己的直播间《{room.get('name') or '直播间'}》做直播。",
             f"本场主题：{topic}。",
+        ]
+        if synopsis:
+            bits.append(f"本场内容梗概：{synopsis}")
+        bits.extend([
             "你面对的是直播间里的观众（其中有一位是用户），语气自然、有现场感，不要声明自己是 AI 或模型。",
             "每轮回复必须覆盖三块内容：当前画面描述、你本轮要说的话、几条热心观众的弹幕。",
             "请严格输出一个 JSON 对象，不要输出额外解释，格式：",
@@ -276,7 +299,7 @@ class LiveService:
             '"speech":"主播本轮要说的话（1~4 句，口语化）",'
             '"danmaku":["热心观众弹幕1","热心观众弹幕2","热心观众弹幕3"]}',
             "弹幕要根据当前话题与上下文生成，像真实观众发的短句，2~4 条。",
-        ]
+        ])
         if summary:
             bits.append(summary)
         return "\n".join(bits)[: settings.MAX_SYSTEM_PROMPT_CHARS]
@@ -544,26 +567,84 @@ class LiveService:
         }
 
     # ============================================================ 直播间设置
-    async def update_settings(self, room_id: str, reserved_fields: Any) -> dict[str, Any]:
+    async def get_settings(self, room_id: str) -> dict[str, Any]:
         row = await self.db.fetch_one("SELECT * FROM live_rooms WHERE id = ?", (room_id,))
         if row is None:
             raise NotFoundError("直播间不存在")
-        if not isinstance(reserved_fields, list):
-            raise BadRequestError("reserved_fields 必须是数组")
-        cleaned: list[dict[str, str]] = []
-        for item in reserved_fields[:12]:
-            if not isinstance(item, dict):
+        return {
+            "room_id": row["id"],
+            "name": row["name"],
+            "title": row.get("title") or "",
+            "avatar": row.get("avatar") or "🎙️",
+            "host_name": row.get("host_name") or "",
+            "topic": row.get("topic") or "",
+            "synopsis": row.get("synopsis") or "",
+            "viewers_base": int(row.get("viewers_base") or 0),
+            "likes_base": int(row.get("likes_base") or 0),
+            "show_danmaku": bool(row.get("show_danmaku", 1)),
+            "reserved_fields": _json_loads(row.get("reserved_fields"), []),
+            "updated_at": row.get("updated_at"),
+        }
+
+    async def update_settings(self, room_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        """V1.4.1：直播间设置页保存。只更新请求中出现的字段，兼容旧版仅传 reserved_fields。"""
+        row = await self.db.fetch_one("SELECT * FROM live_rooms WHERE id = ?", (room_id,))
+        if row is None:
+            raise NotFoundError("直播间不存在")
+
+        updates: dict[str, Any] = {}
+        limits = {
+            "name": 40, "title": 120, "topic": 100,
+            "avatar": 8, "host_name": 40, "synopsis": 600,
+        }
+        for field, limit in limits.items():
+            if field not in patch or patch.get(field) is None:
                 continue
-            label = _text(item.get("label") or item.get("key"), 30)
-            value = _text(item.get("value"), 120)
-            key = _text(item.get("key") or label, 30)
-            if label or value:
-                cleaned.append({"key": key, "label": label or key, "value": value})
-        await self.db.execute(
-            "UPDATE live_rooms SET reserved_fields = ?, updated_at = ? WHERE id = ?",
-            (json.dumps(cleaned, ensure_ascii=False), _now(), room_id),
-        )
-        return {"room_id": room_id, "reserved_fields": cleaned}
+            value = _text(patch.get(field), limit)
+            if field in ("name", "host_name", "avatar") and not value:
+                raise BadRequestError(f"{field} 不能为空")
+            updates[field] = value
+
+        for field, upper in (("viewers_base", 10_000_000), ("likes_base", 100_000_000)):
+            if field not in patch or patch.get(field) is None:
+                continue
+            value = patch.get(field)
+            if isinstance(value, bool):
+                raise BadRequestError(f"{field} 必须是非负整数")
+            try:
+                number = int(value)
+            except (TypeError, ValueError) as exc:
+                raise BadRequestError(f"{field} 必须是非负整数") from exc
+            if number < 0 or number > upper:
+                raise BadRequestError(f"{field} 超出允许范围")
+            updates[field] = number
+
+        if patch.get("show_danmaku") is not None:
+            updates["show_danmaku"] = 1 if bool(patch.get("show_danmaku")) else 0
+
+        if "reserved_fields" in patch and patch.get("reserved_fields") is not None:
+            reserved = patch.get("reserved_fields")
+            if not isinstance(reserved, list):
+                raise BadRequestError("reserved_fields 必须是数组")
+            cleaned: list[dict[str, str]] = []
+            for item in reserved[:12]:
+                if not isinstance(item, dict):
+                    continue
+                label = _text(item.get("label") or item.get("key"), 30)
+                value = _text(item.get("value"), 120)
+                key = _text(item.get("key") or label, 30)
+                if label or value:
+                    cleaned.append({"key": key, "label": label or key, "value": value})
+            updates["reserved_fields"] = json.dumps(cleaned, ensure_ascii=False)
+
+        if updates:
+            updates["updated_at"] = _now()
+            columns = ", ".join(f"{key} = ?" for key in updates)
+            await self.db.execute(
+                f"UPDATE live_rooms SET {columns} WHERE id = ?",
+                (*updates.values(), room_id),
+            )
+        return await self.get_settings(room_id)
 
     async def config(self) -> dict[str, Any]:
         return {

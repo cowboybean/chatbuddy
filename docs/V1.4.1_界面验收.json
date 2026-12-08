@@ -1,0 +1,72 @@
+{
+  "version": "V1.4.1",
+  "results": [
+    {
+      "item": "① 应用首页加载（新版构建）",
+      "pass": true,
+      "detail": "chatbuddy · 本地 AI 伴侣"
+    },
+    {
+      "item": "② 进入「发现 · 直播」分栏",
+      "pass": true,
+      "detail": "正在直播 · 为你推荐 3 个"
+    },
+    {
+      "item": "③ 列表每次推荐 3 个直播间",
+      "pass": true,
+      "detail": "cards=['球场复盘', '插画边角的小涂鸦', '甜品与旧书店']"
+    },
+    {
+      "item": "④ 列表副标题说明推荐 3 个",
+      "pass": true,
+      "detail": "text=每次为你挑 3 个直播间，不合口味就换一批"
+    },
+    {
+      "item": "⑤ 刷新按钮改为「换一批」",
+      "pass": true,
+      "detail": "换一批"
+    },
+    {
+      "item": "⑥ 换一批后卡片内容变化",
+      "pass": true,
+      "detail": "球场复盘|插画边角的小涂鸦|甜品与旧书店 -> 毛绒玩具夜聊|手写贺卡时间|旧书摊摘抄"
+    },
+    {
+      "item": "⑦ 换一批后仍为 3 个",
+      "pass": true,
+      "detail": "毛绒玩具夜聊|手写贺卡时间|旧书摊摘抄"
+    },
+    {
+      "item": "⑧ 点击卡片进入直播间详情",
+      "pass": true,
+      "detail": "毛绒玩具夜聊阮软 · 毛绒玩具 / 校园 / 夜聊"
+    },
+    {
+      "item": "⑨ 直播间顶部设置按钮进入独立设置页",
+      "pass": true,
+      "detail": "click=btn"
+    },
+    {
+      "item": "⑩ 设置页含基础信息 / 梗概 / 观众弹幕偏好",
+      "pass": true,
+      "detail": "fields=['🎙️', '例如：深夜电台', '例如：苏晚', '一句话说明本场直播', '用 / 分隔，例如：深夜电台 / 听众来信', '这场直播大致会聊什么、主播此刻在做什么，帮助主播保持内容连贯。', 'number', 'number', 'checkbox']"
+    },
+    {
+      "item": "⑪ 设置页不再是 V1.4 弹层（无 live-modal-settings）",
+      "pass": true,
+      "detail": "modal absent"
+    },
+    {
+      "item": "⑫ 移动端设置页无横向溢出",
+      "pass": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "item": "⑬ 移动端列表页无横向溢出",
+      "pass": true,
+      "detail": "overflow=0px"
+    }
+  ],
+  "passed": 13,
+  "total": 13
+}

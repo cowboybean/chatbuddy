@@ -100,12 +100,15 @@ async def run(base: str, out: str) -> int:
         rooms_resp = await client.get("/live/rooms")
         rooms = data_of(rooms_resp).get("rooms") or []
         builtin = [r for r in rooms if r.get("is_builtin")]
+        # V1.4.1 起内置扩到 10 个；V1.4 语义「至少 1 个内置 + 深夜电台仍在」保持
         rec.check(
-            "② 默认内置 1 个直播节目（D17）",
-            code_of(rooms_resp) == 0 and len(rooms) >= 1 and len(builtin) == 1,
+            "② 内置直播节目存在且「深夜电台」保留（D17 / V1.4.1 兼容）",
+            code_of(rooms_resp) == 0 and len(rooms) >= 1 and len(builtin) >= 1
+            and any(r.get("id") == "live_room_builtin_suwan" for r in builtin),
             f"rooms={len(rooms)} builtin={len(builtin)} names={[r.get('name') for r in builtin]}",
         )
-        room = builtin[0] if builtin else (rooms[0] if rooms else {})
+        room = next((r for r in builtin if r.get("id") == "live_room_builtin_suwan"), None) \
+            or (builtin[0] if builtin else (rooms[0] if rooms else {}))
         room_id = room.get("id") or ""
 
         rec.check(
