@@ -12,6 +12,7 @@ import Icon from './Icon.vue'
 const store = useAppStore()
 const draft = ref('')
 const feedEl = ref(null)
+const inputEl = ref(null)
 
 const room = computed(() => store.liveRoom || {})
 const countdownText = computed(() => {
@@ -33,11 +34,30 @@ watch(() => store.liveMessages.length, async () => {
   if (feedEl.value) feedEl.value.scrollTop = feedEl.value.scrollHeight
 })
 
+// 主播这一轮回复结束后（liveBusy 由 true 回到 false，含开场轮与发言轮）
+// 把光标交还给输入框，用户可以直接接着聊，不必再点一次。
+// 页面在后台时不抢焦点，避免影响其它标签页的输入。
+watch(() => store.liveBusy, async (busy, wasBusy) => {
+  if (busy || !wasBusy) return
+  await nextTick()
+  focusInput()
+})
+
+function focusInput() {
+  const el = inputEl.value
+  if (!el || el.disabled) return
+  if (typeof document !== 'undefined' && document.hidden) return
+  el.focus({ preventScroll: true })
+}
+
 async function send() {
   const text = draft.value.trim()
   if (!text || !canSend.value) return
   draft.value = ''
   await store.sendLiveRound(text)
+  // 兜底：某些路径（如跳过轮/失败）里 liveBusy 未必发生翻转，这里再交还一次焦点。
+  await nextTick()
+  focusInput()
 }
 function onKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
@@ -153,6 +173,7 @@ function payloadOf(m) {
 
     <div class="live-composer">
       <textarea
+        ref="inputEl"
         v-model="draft"
         class="live-input"
         rows="2"
