@@ -1,0 +1,51 @@
+{
+  "total": 9,
+  "passed": 9,
+  "results": [
+    {
+      "item": "① 进入直播间",
+      "pass": true,
+      "detail": "插画边角的小涂鸦"
+    },
+    {
+      "item": "② 进入后已有主播消息、无用户气泡",
+      "pass": true,
+      "detail": "host=1 user=0"
+    },
+    {
+      "item": "③ 点击发送后用户气泡立即上屏",
+      "pass": true,
+      "detail": "出现耗时≈2ms bubble=我在楼下便利店，刚买了一瓶热牛奶"
+    },
+    {
+      "item": "④ 上屏时主播这一轮尚未返回（气泡处于等待态）",
+      "pass": true,
+      "detail": "hosts=1 (before=1) pending=True"
+    },
+    {
+      "item": "⑤ 上屏即时给出「已发送 · 主播正在回应」状态",
+      "pass": true,
+      "detail": "state=已发送 · 主播正在回应"
+    },
+    {
+      "item": "⑥ 上屏同时输入区进入等待提示（不再让用户干等）",
+      "pass": true,
+      "detail": "disabled=True placeholder=主播正在回应你，说完这轮就能接着聊…"
+    },
+    {
+      "item": "⑦ 主播这一轮返回后气泡保留且等待态消除",
+      "pass": true,
+      "detail": "users=1 pending=False state='' hosts=2"
+    },
+    {
+      "item": "⑧ 等主播的这段时间用户消息始终可见（未闪烁/未消失）",
+      "pass": true,
+      "detail": "先上屏≈2ms，主播回来≈3525ms"
+    },
+    {
+      "item": "⑨ 刷新页面后用户消息不重复（乐观消息已被真实记录替换）",
+      "pass": true,
+      "detail": "user_rows=1"
+    }
+  ]
+}

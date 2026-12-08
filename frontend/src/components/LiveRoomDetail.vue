@@ -87,9 +87,13 @@ function payloadOf(m) {
         正在准备直播…
       </div>
       <template v-for="(m, index) in store.liveMessages" :key="`${index}-${m.round_no}-${m.role}`">
-        <!-- 用户发言 -->
-        <div v-if="m.role === 'user'" class="live-user-row">
-          <div class="live-user-bubble">{{ m.content }}</div>
+        <!-- 用户发言（发出即上屏，主播这一轮生成完再用真实记录覆盖） -->
+        <div v-if="m.role === 'user'" class="live-user-row" :class="{ 'is-pending': m.pending, 'is-failed': m.failed }">
+          <div class="live-user-main">
+            <div class="live-user-bubble">{{ m.content }}</div>
+            <span v-if="m.pending" class="live-user-state">已发送 · 主播正在回应</span>
+            <span v-else-if="m.failed" class="live-user-state">未送达，可再说一次</span>
+          </div>
           <span class="live-user-avatar">🙂</span>
         </div>
 
@@ -152,7 +156,7 @@ function payloadOf(m) {
         v-model="draft"
         class="live-input"
         rows="2"
-        placeholder="在直播间说点什么（Enter 发送，Shift+Enter 换行）"
+        :placeholder="store.liveBusy ? '主播正在回应你，说完这轮就能接着聊…' : '在直播间说点什么（Enter 发送，Shift+Enter 换行）'"
         :disabled="store.liveBusy"
         @keydown="onKeydown"
       ></textarea>

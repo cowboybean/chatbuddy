@@ -800,6 +800,12 @@ button:disabled { cursor: not-allowed; }
   width: 30px; height: 30px; flex-shrink: 0; border-radius: 6px;
   display: flex; align-items: center; justify-content: center; background: #e6e8eb; font-size: 17px;
 }
+/* 用户发言是「乐观上屏」：先出现，等主播这一轮回来再换成真实记录 */
+.live-user-main { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; max-width: 76%; }
+.live-user-main .live-user-bubble { max-width: 100%; }
+.live-user-state { font-size: 11px; line-height: 1.4; color: #9aa1aa; }
+.live-user-row.is-failed .live-user-bubble { background: #f6f7f8; color: #6b7280; }
+.live-user-row.is-failed .live-user-state { color: #e05b5b; }
 
 /* 主播每轮 5 项结构化消息 */
 .live-host-card {
@@ -1049,6 +1055,7 @@ button:disabled { cursor: not-allowed; }
   .live-timer-bar { padding: 7px 12px; font-size: 11px; }
   .live-timer-track { flex-basis: 100%; }
   .live-feed { padding: 12px 10px 16px; }
+  .live-user-main { max-width: 82%; }
   .live-user-bubble { max-width: 82%; }
   .live-host-card { padding: 12px; }
   .live-host-time { display: none; }

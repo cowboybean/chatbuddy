@@ -442,13 +442,25 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 用户发言：窗口内立即生成下一轮并重置计时。 */
+  /**
+   * 用户发言：先把用户这条气泡「乐观」上屏，再去请求下一轮。
+   * 主播这一轮生成要几秒到几十秒，不能让用户盯着空屏等——发言即上屏，
+   * 拿到响应后用服务端 messages 覆盖（用户那条会被真实记录替换）。
+   */
   async function sendLiveRound(message) {
     const text = (message || '').trim()
     if (!text || liveBusy.value || !liveSessionId.value) return false
     stopLiveTimer()
     liveBusy.value = true
     liveError.value = ''
+    const pendingIndex = liveMessages.value.length
+    liveMessages.value = [
+      ...liveMessages.value,
+      {
+        role: 'user', content: text, trigger: 'user', round_no: 0,
+        created_at: new Date().toISOString(), pending: true, failed: false,
+      },
+    ]
     try {
       const res = await api.liveRound(liveRoomId(), {
         session_id: liveSessionId.value, trigger: 'user', message: text,
@@ -459,6 +471,12 @@ export const useAppStore = defineStore('app', () => {
       startLiveTimer(Number(data.window_seconds) || liveWindowSeconds.value)
       return true
     } catch (err) {
+      // 没送达：气泡保留但标注失败，用户能看到自己说了什么、也知道没发出去
+      const item = liveMessages.value[pendingIndex]
+      if (item && item.pending) {
+        item.pending = false
+        item.failed = true
+      }
       liveError.value = err.message || '发言失败'
       showNotice(liveError.value)
       startLiveTimer(liveWindowSeconds.value) // 失败也继续窗口，避免循环卡死
