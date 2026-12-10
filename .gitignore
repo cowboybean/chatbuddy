@@ -38,3 +38,7 @@ tools/*.zip
 .idea/
 .DS_Store
 Thumbs.db
+
+# ---- V1.5 distribution output (about 14 GB, never commit) ----
+# Root-only: do NOT use "dist/" here, it would also ignore scripts/dist/ templates.
+/dist/

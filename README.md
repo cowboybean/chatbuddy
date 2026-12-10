@@ -47,6 +47,20 @@ chatbuddy/
 
 ---
 
+## V1.5 一键运行分发包（给用户用）
+
+开发者在本机运行 `make_dist.bat`，产出 `dist/chatbuddy/` 完整分发包（约 14 GB）。把整个文件夹拷给对方，**解压后双击 `run.bat`** 即可：便携 Ollama（本地模型 `qwen3.6:35b-a3b-iq2m` 随服务就绪）与 uvicorn（8000 单端口托管页面）依次启动，浏览器自动打开。
+
+- 对方**不需要**预装 Python / Node / Ollama，不需要联网，不需要 `npm install` / `pip install` / `ollama create`；
+- 用完运行 `stop.bat` 停止；直接关闭黑色窗口不会停止服务；
+- 包内只带 qwen3.6 一个模型，设置页「推理模型」下拉只有一个 tag，旧 7B 一键回退在分发包内不可用；
+- 打包者说明：`docs/V1.5_打包说明.md`；用户说明：`scripts/dist/USER_GUIDE.md`（打包后为包内 `USER_GUIDE.md` / `使用说明.md`）；
+- 版本计划与决策 D28~D34：项目资产 01 / 02，父计划 `r9crrU`。
+
+> 下方「快速开始」是**开发机**的分步脚本，分发包用户无需执行。
+
+---
+
 ## 快速开始（Windows，双击即可）
 
 | 步骤 | 脚本 | 说明 |
