@@ -1,0 +1,149 @@
+{
+  "version": "V1.4.2",
+  "base": "http://127.0.0.1:8000/api/v1",
+  "results": [
+    {
+      "item": "① 前置：10 个内置直播间仍在（新增功能不破坏种子）",
+      "pass": true,
+      "detail": "builtin=10"
+    },
+    {
+      "item": "② 新增自定义直播间成功，id 前缀 live_room_user_",
+      "pass": true,
+      "detail": "code=0 id=live_room_user_b6189e7b46"
+    },
+    {
+      "item": "③ 新增后 is_builtin=False 且基础属性完整",
+      "pass": true,
+      "detail": "name=手冲咖啡实验台 host=路野 builtin=False"
+    },
+    {
+      "item": "④ 新增后主题 / 梗概 / 观众数 / 弹幕开关 / 保留字段落库",
+      "pass": true,
+      "detail": "topic=手冲 / 咖啡豆 / 深夜瞎聊 viewers=326 reserved=[{'key': 'bgm', 'label': '背景音乐', 'value': '黑胶杂音'}]"
+    },
+    {
+      "item": "⑤ 新增缺少主播名被拒绝（沿用既有错误码）",
+      "pass": true,
+      "detail": "code=1002 status=200"
+    },
+    {
+      "item": "⑥ 新增负观众数被拒绝",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "⑦ 同名新增自动加「· 2」后缀，不覆盖已有直播间",
+      "pass": true,
+      "detail": "name=手冲咖啡实验台 · 2"
+    },
+    {
+      "item": "⑧ 导出全部：带 schema 标记且数量与本地一致",
+      "pass": true,
+      "detail": "schema=chatbuddy.live_rooms/v1 count=12 rooms=12"
+    },
+    {
+      "item": "⑨ 导出条目字段完整（可直接再导入）",
+      "pass": true,
+      "detail": "missing=[]"
+    },
+    {
+      "item": "⑩ 导出内容不含聊天记录 / 会话字段",
+      "pass": true,
+      "detail": "keys=['avatar', 'host_name', 'likes_base', 'name', 'reserved_fields', 'show_danmaku', 'source', 'source_id', 'synopsis', 'title', 'topic', 'viewers_base']"
+    },
+    {
+      "item": "⑪ 按 ids 导出子集（1 个自定义 + 1 个内置）",
+      "pass": true,
+      "detail": "count=2 ids=['live_room_builtin_suwan', 'live_room_user_b6189e7b46']"
+    },
+    {
+      "item": "⑫ 导出不存在的 id 被拒绝（不返回空文件）",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "⑬ 导入单个直播间：新建成功且沿用导出配置",
+      "pass": true,
+      "detail": "created=['live_room_user_e5a9493b41'] name=别人分享的手冲直播间"
+    },
+    {
+      "item": "⑭ 导入同名且选「重命名新建」时自动加后缀",
+      "pass": true,
+      "detail": "name=别人分享的手冲直播间 · 2"
+    },
+    {
+      "item": "⑮ 导入选择「覆盖」时按 target_id 覆盖本地，id 不变",
+      "pass": true,
+      "detail": "overwritten=['live_room_builtin_suwan'] title=覆盖测试标题"
+    },
+    {
+      "item": "⑯ 覆盖测试后内置节目可复原（覆盖不破坏 id / is_builtin）",
+      "pass": true,
+      "detail": "name=深夜电台"
+    },
+    {
+      "item": "⑰ 只给名字的覆盖模式按同名定位本地直播间",
+      "pass": true,
+      "detail": "overwritten=['live_room_user_b6189e7b46']"
+    },
+    {
+      "item": "⑱ 一次导入多个：逐条新建且名字互不重复",
+      "pass": true,
+      "detail": "created=3 names=['别人分享的手冲直播间 · 3', '别人分享的手冲直播间 · 4', '别人分享的手冲直播间 · 5']"
+    },
+    {
+      "item": "⑲ 空导入内容被拒绝",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "⑳ 导入时保留字段清洗到最多 12 个",
+      "pass": true,
+      "detail": "n=12"
+    },
+    {
+      "item": "㉑ 全量列表仍保留 10 个内置节目（新增走自定义，不掺进内置）",
+      "pass": true,
+      "detail": "builtin=10 total=18"
+    },
+    {
+      "item": "㉒ 推荐接口仍返回 9 个，且包含新直播间",
+      "pass": true,
+      "detail": "n=9"
+    },
+    {
+      "item": "㉓ 新直播间可直接使用设置接口读写",
+      "pass": true,
+      "detail": "room_id=live_room_user_b6189e7b46"
+    },
+    {
+      "item": "㉔ 内置直播间不允许删除",
+      "pass": true,
+      "detail": "code=1002 msg=内置直播间不能删除，可在设置里修改"
+    },
+    {
+      "item": "㉕ 删除不存在的直播间返回业务错误",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "㉖ 删除自定义直播间成功且详情已不可读",
+      "pass": true,
+      "detail": "del_code=0 get_code=1004"
+    },
+    {
+      "item": "㉗ 删除后列表不再包含该直播间",
+      "pass": true,
+      "detail": "total=17"
+    },
+    {
+      "item": "㉘ 清理后仅剩 10 个内置直播间",
+      "pass": true,
+      "detail": "total=10"
+    }
+  ],
+  "passed": 28,
+  "total": 28,
+  "all_pass": true
+}

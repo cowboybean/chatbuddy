@@ -109,6 +109,8 @@ class StatusData(BaseModel):
     model: str = ""
     ollama: str = "unknown"
     context: dict[str, Any] = Field(default_factory=dict)
+    # V1.6：工具总开关只读字段
+    tools_enabled: bool = False
 
 
 def ok(data: Any = None, message: str = "ok") -> ApiResponse:

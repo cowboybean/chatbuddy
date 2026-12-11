@@ -318,11 +318,15 @@ async def run(base: str, out: str) -> int:
         status_resp = await client.get("/status")
         profiles_resp = await client.get("/profiles")
         cfg_resp = await client.get("/live/config")
+        # V1.6（D42 / 风险 6）：版本断言通用化为 >= 1.3.1，与 v11 / v12 同机制。
+        # APP_VERSION 由 1.3.1 推进到 1.6.0 后，精确等值断言会造成「零回退」误报。
+        version_ok = tuple(
+            int(part) for part in str(data_of(status_resp).get("version", "0")).split(".")[:3]
+        ) >= (1, 3, 1)
         rec.check(
             "㉗ 既有接口 /status /profiles /live/config 不受影响",
             code_of(status_resp) == 0 and code_of(profiles_resp) == 0
-            and code_of(cfg_resp) == 0
-            and data_of(status_resp).get("version") == "1.3.1",
+            and code_of(cfg_resp) == 0 and version_ok,
             f"version={data_of(status_resp).get('version')} window={data_of(cfg_resp).get('window_seconds')}",
         )
 

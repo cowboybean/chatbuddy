@@ -147,12 +147,59 @@ async function restore() {
 
 function goChat() { store.openChat() }
 
+// ------------------------------------------------------------ V1.6 伴侣能力
+const networkKey = ref('')
+const groupedTools = computed(() => {
+  const tools = store.toolsData?.tools || []
+  return {
+    p0: tools.filter((t) => t.group === 'p0'),
+    p1: tools.filter((t) => t.group === 'p1'),
+    network: tools.filter((t) => t.group === 'network'),
+  }
+})
+
+async function refreshTools() {
+  try { await store.loadTools() } catch (err) { store.showNotice(err.message || '能力清单加载失败') }
+}
+
+async function toggleTool(tool) {
+  try { await store.toggleTool(tool.name, !tool.enabled) }
+  catch (err) { store.showNotice(err.message || '切换失败') }
+}
+
+async function applyNetwork() {
+  const enabled = !store.toolsData?.network?.enabled
+  if (enabled && !window.confirm('启用联网能力后，伴侣可能访问外部服务，不再满足「零联网 / 数据不出本机」。确认启用吗？')) return
+  const payload = { enabled }
+  if (networkKey.value.trim()) payload.api_key = networkKey.value.trim()
+  try {
+    await store.saveNetwork(payload)
+    networkKey.value = ''
+  } catch (err) { store.showNotice(err.message || '保存失败') }
+}
+
+async function saveNetworkKey() {
+  if (!networkKey.value.trim()) { store.showNotice('请先填写 API Key'); return }
+  try {
+    await store.saveNetwork({ api_key: networkKey.value.trim() })
+    networkKey.value = ''
+  } catch (err) { store.showNotice(err.message || '保存失败') }
+}
+
+async function delMemory(id) {
+  try { await store.removeMemory(id) } catch (err) { store.showNotice(err.message || '删除失败') }
+}
+
+async function delReminder(id) {
+  try { await store.removeReminder(id) } catch (err) { store.showNotice(err.message || '删除失败') }
+}
+
 // 用户档案在别处（如左上角头像）更新时同步回填
 watch(() => store.userProfile, fillUser, { deep: true })
 watch(() => store.settingsData, fill, { deep: true })
 watch(() => store.model, (v) => { if (!selectedModel.value && v) selectedModel.value = v })
 onMounted(async () => {
-  await Promise.all([store.loadSettings('global'), store.loadModels()])
+  await Promise.all([store.loadSettings('global'), store.loadModels(), refreshTools()])
   fill()
   fillUser()
   selectedModel.value = store.model || ''
@@ -241,6 +288,91 @@ onMounted(async () => {
           <div><span>推理模型</span><b>{{ store.model || '—' }}</b></div>
           <div><span>Ollama</span><b>{{ store.ollama === 'ready' ? '模型就绪' : store.ollama }}</b></div>
           <div><span>任务锁</span><b>{{ store.status }}</b></div>
+        </div>
+      </section>
+
+      <!-- V1.6 伴侣能力（T1.69 / T1.70 / D40 / D41） -->
+      <section class="detail-section">
+        <h4>伴侣能力 <small>工具调用与本地记忆；默认全本地、零联网</small></h4>
+        <div class="readonly-grid">
+          <div><span>工具总开关</span><b>{{ store.toolsData?.tools_enabled ? '开启' : '关闭' }}</b></div>
+          <div><span>已启用能力</span><b>{{ (store.toolsData?.tools || []).filter((t) => t.enabled).length }} 项</b></div>
+          <div><span>长期记忆</span><b>{{ (store.toolsData?.memories || []).length }} 条</b></div>
+          <div><span>本地提醒</span><b>{{ (store.toolsData?.reminders || []).length }} 条</b></div>
+        </div>
+        <p class="field-hint">时间与档案等事实每轮由系统直接告知伴侣，工具只承担按需查询；能力关闭或调用失败时自动降级为普通聊天。</p>
+
+        <h5 class="tool-subhead">基础能力 · 本地</h5>
+        <div class="preset-manage">
+          <div v-for="tool in groupedTools.p0" :key="tool.name" class="preset-row">
+            <span class="preset-icon"><Icon name="sparkle" :size="16" /></span>
+            <div class="preset-text"><b>{{ tool.label }}</b><small>{{ tool.description }}（参数：{{ tool.parameters }}）</small></div>
+            <label class="switch">
+              <input type="checkbox" :checked="tool.enabled" :disabled="store.toolsBusy" @change="toggleTool(tool)" />
+              <i></i><b>{{ tool.enabled ? '开' : '关' }}</b>
+            </label>
+          </div>
+        </div>
+
+        <h5 class="tool-subhead">记忆与提醒 · 本地</h5>
+        <div class="preset-manage">
+          <div v-for="tool in groupedTools.p1" :key="tool.name" class="preset-row">
+            <span class="preset-icon"><Icon name="sparkle" :size="16" /></span>
+            <div class="preset-text"><b>{{ tool.label }}</b><small>{{ tool.description }}</small></div>
+            <label class="switch">
+              <input type="checkbox" :checked="tool.enabled" :disabled="store.toolsBusy" @change="toggleTool(tool)" />
+              <i></i><b>{{ tool.enabled ? '开' : '关' }}</b>
+            </label>
+          </div>
+        </div>
+
+        <h5 class="tool-subhead">联网能力 · 默认关闭</h5>
+        <p class="field-hint risk-note">⚠ 启用后不再满足「零联网 / 数据不出本机」：联网能力会按你的显式授权访问外部服务，对话与档案本体仍只存本机。本版仅提供开关占位，不会发起真实网络请求。</p>
+        <div class="preset-manage">
+          <div v-for="tool in groupedTools.network" :key="tool.name" class="preset-row">
+            <span class="preset-icon"><Icon name="info" :size="16" /></span>
+            <div class="preset-text"><b>{{ tool.label }}</b><small>{{ tool.description }}（需联网）</small></div>
+            <label class="switch">
+              <input type="checkbox" :checked="tool.enabled" :disabled="store.toolsBusy || !store.toolsData?.network?.enabled" @change="toggleTool(tool)" />
+              <i></i><b>{{ tool.enabled ? '开' : '关' }}</b>
+            </label>
+          </div>
+        </div>
+        <div class="form-grid">
+          <label class="form-field wide switch-field">
+            <span>联网总闸 <small>API Key 由你自填，只存本机服务端、不回显明文</small></span>
+            <label class="switch">
+              <input type="checkbox" :checked="!!store.toolsData?.network?.enabled"
+                     :disabled="store.toolsBusy" @change="applyNetwork" />
+              <i></i><b>{{ store.toolsData?.network?.enabled ? '已启用' : '已关闭' }}</b>
+            </label>
+          </label>
+          <label class="form-field wide">
+            <span>API Key <small>{{ store.toolsData?.network?.api_key_set ? '已配置（不回显）' : '未配置' }}</small></span>
+            <input v-model="networkKey" type="password" maxlength="500" placeholder="留空不修改；仅在你启用联网能力时需要" />
+          </label>
+        </div>
+        <div class="settings-actions">
+          <div class="foot-spacer"></div>
+          <button class="btn-primary" :disabled="store.toolsBusy || !networkKey.trim()" @click="saveNetworkKey">保存 API Key</button>
+        </div>
+
+        <h5 class="tool-subhead">长期记忆 <small>{{ (store.toolsData?.memories || []).length }} 条</small></h5>
+        <div class="preset-manage">
+          <div v-for="m in store.toolsData?.memories || []" :key="m.id" class="preset-row">
+            <div class="preset-text"><b>{{ m.key }}</b><small>{{ m.content }} · {{ m.source }} · 命中 {{ m.hit_count }} 次</small></div>
+            <button class="icon-btn danger" title="删除这条记忆" @click="delMemory(m.id)"><Icon name="trash" :size="15" /></button>
+          </div>
+          <p v-if="!(store.toolsData?.memories || []).length" class="field-hint">还没有长期记忆，伴侣记住的偏好与约定会出现在这里。</p>
+        </div>
+
+        <h5 class="tool-subhead">本地提醒 <small>{{ (store.toolsData?.reminders || []).length }} 条</small></h5>
+        <div class="preset-manage">
+          <div v-for="r in store.toolsData?.reminders || []" :key="r.id" class="preset-row">
+            <div class="preset-text"><b>{{ r.due_at }}</b><small>{{ r.content }} · {{ r.status }}</small></div>
+            <button class="icon-btn danger" title="删除这条提醒" @click="delReminder(r.id)"><Icon name="trash" :size="15" /></button>
+          </div>
+          <p v-if="!(store.toolsData?.reminders || []).length" class="field-hint">还没有提醒。</p>
         </div>
       </section>
 
@@ -371,3 +503,20 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.tool-subhead {
+  margin: 18px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4a4a4a;
+}
+.tool-subhead small { font-weight: 400; color: #8a8a8a; margin-left: 6px; }
+.risk-note {
+  color: #c0392b;
+  background: #fff3f0;
+  border-radius: 6px;
+  padding: 9px 11px;
+  line-height: 1.6;
+}
+</style>

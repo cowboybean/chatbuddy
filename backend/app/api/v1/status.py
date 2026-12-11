@@ -48,6 +48,12 @@ async def get_status(request: Request) -> ApiResponse:
     # 2026-11-30 扩展：.env 默认模型（只读，供设置页展示与一键回退）
     payload["model_default"] = settings.OLLAMA_MODEL
     payload["model_source"] = request.app.state.models.source
+    # V1.6：工具总开关只读字段；联网能力默认关闭、不在此暴露 Key
+    try:
+        tools_on, _ = await request.app.state.tools.registry.globals(db)
+        payload["tools_enabled"] = tools_on
+    except Exception:  # noqa: BLE001 — 状态接口不因工具层异常失败
+        payload["tools_enabled"] = False
     # V1.1 扩展：返回当前默认伴侣信息（V1.0 字段全部保留）
     try:
         default = await request.app.state.companions.get_default_profile()

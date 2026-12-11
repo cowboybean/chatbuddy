@@ -362,3 +362,33 @@ async def migrate_v14(db: "Database") -> str:
         f"primary={BUILTIN_LIVE_ROOMS[0]['id']}"
     )
     return BUILTIN_LIVE_ROOMS[0]["id"]
+
+
+async def migrate_v16(db: "Database") -> None:
+    """V1.6（T1.69 / D40）：memories / reminders 幂等就绪校验。
+
+    建表由 SCHEMA_SQL 的 CREATE TABLE IF NOT EXISTS 完成；本函数做存在性与
+    唯一约束校验，保证 V1.0 旧库免手工迁移、连续调用两次结果一致。
+    """
+    tables = set(await db.table_names())
+    missing = {"memories", "reminders"} - tables
+    if missing:
+        # 兜底：极端情况下 SCHEMA_SQL 未覆盖时显式补建（幂等）
+        if "memories" in missing:
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS memories ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL DEFAULT '', "
+                "key TEXT NOT NULL, content TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'model', "
+                "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+                "hit_count INTEGER NOT NULL DEFAULT 0, UNIQUE (profile_id, key))"
+            )
+        if "reminders" in missing:
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS reminders ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, profile_id TEXT NOT NULL DEFAULT '', "
+                "content TEXT NOT NULL, due_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', "
+                "created_at TEXT NOT NULL, done_at TEXT)"
+            )
+    names = await db.table_names()
+    assert "memories" in names and "reminders" in names, "V1.6 tables not ready"
+    logger.info("[migrate] V1.6 ready: memories / reminders (idempotent)")

@@ -177,7 +177,7 @@ watch(
             <span class="wx-msg-name">{{ msg.role === 'assistant' ? partnerName : userLabel }}</span>
             <div class="wx-bubble">
               <template v-if="msg.content">{{ msg.content }}</template>
-              <span v-else-if="msg.pending" class="thinking"><i></i><i></i><i></i> 正在输入</span>
+              <span v-else-if="msg.pending" class="thinking"><i></i><i></i><i></i> {{ store.querying ? '正在查询' : '正在输入' }}</span>
               <span v-else class="muted">（无内容）</span>
             </div>
           </div>
@@ -208,7 +208,7 @@ watch(
       <textarea
         ref="inputEl" v-model="draft" rows="1"
         :disabled="store.busy"
-        :placeholder="store.busy ? '正在生成回复…' : '输入消息，Enter 发送，Shift+Enter 换行'"
+        :placeholder="store.querying ? '正在查询资料…' : (store.busy ? '正在生成回复…' : '输入消息，Enter 发送，Shift+Enter 换行')"
         spellcheck="false" @keydown="onKeydown"
       ></textarea>
 

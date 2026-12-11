@@ -10,7 +10,7 @@ set "PYVENV=%SRC%backend\.venv\Scripts\python.exe"
 set "MANIFEST=models\manifests-v2\ollama.com\library\qwen3.6\35b-a3b-iq2m"
 
 echo ==========================================================
-echo   chatbuddy V1.5  make_dist.bat  (build distribution)
+echo   chatbuddy V1.6  make_dist.bat  (build distribution)
 echo ==========================================================
 echo.
 
@@ -75,7 +75,8 @@ if errorlevel 8 ( echo [ERROR] copying backend app failed. & goto :fail )
 robocopy "%SRC%backend\static" "%DIST%\backend\static" /E /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 ( echo [ERROR] copying static failed. & goto :fail )
 
-> "%DIST%\backend\.env" echo APP_HOST=127.0.0.1
+> "%DIST%\backend\.env" echo APP_VERSION=1.6.0
+>> "%DIST%\backend\.env" echo APP_HOST=127.0.0.1
 >> "%DIST%\backend\.env" echo APP_PORT=8000
 >> "%DIST%\backend\.env" echo APP_DEBUG=false
 >> "%DIST%\backend\.env" echo API_PREFIX=/api/v1
@@ -91,6 +92,12 @@ if errorlevel 8 ( echo [ERROR] copying static failed. & goto :fail )
 >> "%DIST%\backend\.env" echo OLLAMA_THINK=false
 >> "%DIST%\backend\.env" echo TASK_TIMEOUT_SECONDS=300
 >> "%DIST%\backend\.env" echo LOCK_BUSY_HTTP_STATUS=423
+>> "%DIST%\backend\.env" echo TOOLS_ENABLED=true
+>> "%DIST%\backend\.env" echo TOOL_MAX_ROUNDS=2
+>> "%DIST%\backend\.env" echo TOOL_TIMEOUT_SECONDS=5
+>> "%DIST%\backend\.env" echo TOOL_RESULT_MAX_CHARS=500
+>> "%DIST%\backend\.env" echo TOOL_PROMPT_MAX_CHARS=800
+>> "%DIST%\backend\.env" echo TOOL_NETWORK_ENABLED=false
 >> "%DIST%\backend\.env" echo LOG_LEVEL=INFO
 
 copy /y "%SRC%models\blobs\sha256-ba3a1d47a604f17ef74d913f9a9d9a2b456acc6925e7b168bfa2e6527246011c" "%DIST%\models\blobs\" >nul

@@ -45,7 +45,8 @@ def _path(key: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     APP_NAME: str = "chatbuddy"
-    APP_VERSION: str = "1.3.1"
+    # V1.6（D42）：结束自 V1.4 起多版不改版本号的惯例，与 tag v1.6.0 对齐
+    APP_VERSION: str = "1.6.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True
@@ -101,10 +102,19 @@ class Settings:
     # 好友聊天记录摘要取最近 N 条消息
     LIVE_SUMMARY_MESSAGES: int = 12
 
+    # ---- V1.6 工具层（T1.70 / D37 / D41）----
+    TOOLS_ENABLED: bool = True            # 工具总开关（app_state 可覆盖）
+    TOOL_MAX_ROUNDS: int = 2              # 单轮最多工具执行轮次
+    TOOL_TIMEOUT_SECONDS: int = 5         # 单工具超时
+    TOOL_RESULT_MAX_CHARS: int = 500      # 工具结果截断
+    TOOL_PROMPT_MAX_CHARS: int = 800      # 注入 system_prompt 的锚点 + 清单总长上限
+    TOOL_NETWORK_ENABLED: bool = False    # 联网总闸，默认关闭（D41）
+
     LOG_LEVEL: str = "INFO"
 
     def __post_init__(self) -> None:
         set_ = object.__setattr__
+        set_(self, "APP_VERSION", _env("APP_VERSION", self.APP_VERSION))
         set_(self, "HOST", _env("APP_HOST", self.HOST))
         set_(self, "PORT", _int("APP_PORT", self.PORT))
         set_(self, "DEBUG", _bool("APP_DEBUG", self.DEBUG))
@@ -139,6 +149,12 @@ class Settings:
         set_(self, "LIVE_TIMEOUT_REQUIRE_DANMAKU", _bool("LIVE_TIMEOUT_REQUIRE_DANMAKU", self.LIVE_TIMEOUT_REQUIRE_DANMAKU))
         set_(self, "LIVE_MAX_TOKENS", _int("LIVE_MAX_TOKENS", self.LIVE_MAX_TOKENS))
         set_(self, "LIVE_SUMMARY_MESSAGES", _int("LIVE_SUMMARY_MESSAGES", self.LIVE_SUMMARY_MESSAGES))
+        set_(self, "TOOLS_ENABLED", _bool("TOOLS_ENABLED", self.TOOLS_ENABLED))
+        set_(self, "TOOL_MAX_ROUNDS", max(1, _int("TOOL_MAX_ROUNDS", self.TOOL_MAX_ROUNDS)))
+        set_(self, "TOOL_TIMEOUT_SECONDS", max(1, _int("TOOL_TIMEOUT_SECONDS", self.TOOL_TIMEOUT_SECONDS)))
+        set_(self, "TOOL_RESULT_MAX_CHARS", max(50, _int("TOOL_RESULT_MAX_CHARS", self.TOOL_RESULT_MAX_CHARS)))
+        set_(self, "TOOL_PROMPT_MAX_CHARS", max(200, _int("TOOL_PROMPT_MAX_CHARS", self.TOOL_PROMPT_MAX_CHARS)))
+        set_(self, "TOOL_NETWORK_ENABLED", _bool("TOOL_NETWORK_ENABLED", self.TOOL_NETWORK_ENABLED))
         set_(self, "LOG_LEVEL", _env("LOG_LEVEL", self.LOG_LEVEL).upper())
 
     def ensure_dirs(self) -> None:

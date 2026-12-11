@@ -19,6 +19,9 @@ HOST = os.getenv("MOCK_HOST", "127.0.0.1")
 PORT = int(os.getenv("MOCK_PORT", "11434"))
 
 CHUNK_SIZE = 2  # 每个流式块拆成 2 个字符，便于验证逐字渲染
+# V1.6 验收：设置后，判定阶段（小 num_predict）返回工具标记，模拟模型主动调用工具。
+# 默认空 = 与 V1.0 完全一致的普通回复，保证既有 smoke 零回退。
+TOOL_MARKER = os.getenv("MOCK_TOOL_MARKER", "")
 
 
 def persona_tag(system: str) -> str:
@@ -33,7 +36,12 @@ def persona_tag(system: str) -> str:
     return "自定义"
 
 
-def build_reply(messages: list[dict]) -> str:
+def build_reply(messages: list[dict], payload: dict | None = None) -> str:
+    # V1.6：判定阶段用小 num_predict 识别，返回一行工具标记供编排循环消费
+    if TOOL_MARKER and payload:
+        num_predict = int((payload.get("options") or {}).get("num_predict") or 0)
+        if 0 < num_predict <= 48:
+            return TOOL_MARKER
     system = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
     user = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
     turns = sum(1 for m in messages if m.get("role") == "user")
@@ -79,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "invalid json"}, 400)
             return
         messages = payload.get("messages", [])
-        reply = build_reply(messages)
+        reply = build_reply(messages, payload)
         chunks = [reply[i:i + CHUNK_SIZE] for i in range(0, len(reply), CHUNK_SIZE)] or ["。"]
         usage = {
             "prompt_eval_count": len(str(messages)),

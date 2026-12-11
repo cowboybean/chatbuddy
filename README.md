@@ -1,9 +1,9 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
 > 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
-> 当前版本：**V1.3.1 删除伴侣时聊天记录一并删除** · `v1.3.1`（基于 V1.3 / `v1.3.0`）
+> 当前版本：**V1.6 伴侣基础能力：工具调用与本地记忆** · `v1.6.0`（APP_VERSION 1.6.0，基于 V1.5 / `v1.5.0`）
 
-本地运行的 AI 伴侣 H5 应用：Ollama 提供本地大模型中文对话（默认 Qwen3.6-35B-A3B IQ2_M，可在设置页动态切换），FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」；V1.3 新增设置页动态模型选择（Ollama 已导入模型下拉即时切换、落库持久化、一键回退）。
+本地运行的 AI 伴侣 H5 应用：Ollama 提供本地大模型中文对话（默认 Qwen3.6-35B-A3B IQ2_M，可在设置页动态切换），FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」；V1.3 新增设置页动态模型选择（Ollama 已导入模型下拉即时切换、落库持久化、一键回退）；V1.5 提供一键运行分发包；V1.6 新增工具调用与本地记忆（14 个注册项：时间 / 关系时间轴 / 聊天检索 / 档案 / 计算 / 随机 / 长期记忆 / 提醒 / 统计 / 联网占位），让伴侣能感知时间、检索本地信息，默认全本地、零联网。
 
 > 规格依据（唯一事实源）：项目「资产」中的 `chatbuddy_项目知识/`（00~06 共 7 个 md）。
 > IMA 知识库已停用；本地规格说明书、旧版验收报告与版本计划均已归档弃用，不再作为开发依据；冲突时一律以资产条目为准。
@@ -30,10 +30,11 @@ chatbuddy/
 │   │   ├── llm/            # Ollama 客户端（流式/非流式/超时/预加载）、显存基线
 │   │   ├── session/        # 会话管理、人设、4K 上下文裁剪
 │   │   ├── profile/        # V1.1 伴侣档案 / 预设 / 预置库 / 两层配置 / 迁移；V1.2 用户档案 user_service.py
-│   │   ├── api/v1/         # status / chat / companions（V1.1）/ user（V1.2）接口
+│   │   ├── api/v1/         # status / chat / companions（V1.1）/ user（V1.2）/ tools（V1.6）接口
+│   │   ├── tools/          # V1.6 工具层：registry / protocol / executor / orchestrator / builtin
 │   │   ├── config.py / state.py / schemas.py / database.py / main.py
 │   │   └── utils/
-│   ├── scripts/            # init_db.py、mock_ollama.py、m1_smoke.py、v11_smoke.py、v12_smoke.py、v14_smoke.py、v141_smoke.py、v142_smoke.py
+│   ├── scripts/            # init_db.py、mock_ollama.py、m1/v11/v12/v14/v141/v142_smoke.py、v16_smoke.py
 │   ├── static/             # Vite 构建产物（8000 静态托管）
 │   ├── data/               # SQLite（WAL）
 │   ├── logs/               # app.log、vram_baseline.jsonl
@@ -47,11 +48,28 @@ chatbuddy/
 
 ---
 
+## V1.6 伴侣基础能力：工具调用与本地记忆
+
+在系统中增加「模型可调用方法」，让伴侣更像现实中的人（能感知时间、检索本地信息）。
+
+| 层 | 实现 |
+|---|---|
+| 工具层 | `backend/app/tools/`：registry（14 个注册项 + app_state 开关）、protocol（被动注入锚点 + 四级兜底解析）、executor（白名单 / 5s 超时 / 500 字截断 / 降级）、orchestrator（最多 2 轮编排）、builtin（P0 六工具 / P1 五工具 / 联网三占位） |
+| 数据 | 新增 `memories` / `reminders` 两表（业务表 9 → 11），`migrate_v16` 幂等，V1.0 旧库免手工迁移 |
+| 接口 | `GET /tools`、`PUT /tools/{name}`、`PUT /tools/network`、`DELETE /tools/memories/{id}`、`DELETE /tools/reminders/{id}`；`/status` 增 `tools_enabled` |
+| 协议 | 不采用原生 tool_calls；「被动注入 + 按需调用」双路径、文本标记 + 四级兜底、全程同一把 TaskLock、SSE 两阶段、中间产物不落库、失败降级普通回复 |
+| 配置 | `TOOLS_ENABLED=true`、`TOOL_MAX_ROUNDS=2`、`TOOL_TIMEOUT_SECONDS=5`、`TOOL_RESULT_MAX_CHARS=500`、`TOOL_PROMPT_MAX_CHARS=800`、`TOOL_NETWORK_ENABLED=false` |
+| 前端 | 设置页「伴侣能力」区（逐个开关、联网风险提示、记忆与提醒查看 / 删除）；聊天面板「正在查询…」状态 |
+
+**隐私边界**：默认全本地、零联网；联网三项默认关闭且本版只做开关占位、不发起真实网络请求，启用需显式授权并自填 API Key，启用后不再满足「零联网 / 数据不出本机」。验收：`v16_smoke.py` 25/25、既有 6 套 smoke 151/151 零回退、分发包 13.12 GB 重打包。
+
+---
+
 ## V1.5 一键运行分发包（给用户用）
 
 开发者在本机运行 `make_dist.bat`，产出 `dist/chatbuddy/` 完整分发包（约 14 GB）。把整个文件夹拷给对方，**解压后双击 `run.bat`** 即可：便携 Ollama（本地模型 `qwen3.6:35b-a3b-iq2m` 随服务就绪）与 uvicorn（8000 单端口托管页面）依次启动，浏览器自动打开。
 
-- 对方**不需要**预装 Python / Node / Ollama，不需要联网，不需要 `npm install` / `pip install` / `ollama create`；
+- 对方**不需要**预装 Python / Node / Ollama，基础运行不需要联网（V1.6 联网能力默认关闭），不需要 `npm install` / `pip install` / `ollama create`；
 - 用完运行 `stop.bat` 停止；直接关闭黑色窗口不会停止服务；
 - 包内只带 qwen3.6 一个模型，设置页「推理模型」下拉只有一个 tag，旧 7B 一键回退在分发包内不可用；
 - 打包者说明：`docs/V1.5_打包说明.md`；用户说明：`scripts/dist/USER_GUIDE.md`（打包后为包内 `USER_GUIDE.md` / `使用说明.md`）；

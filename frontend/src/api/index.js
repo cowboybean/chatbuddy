@@ -137,6 +137,8 @@ export async function chatStream(payload, handlers = {}, signal) {
           continue
         }
         if (event === 'meta') handlers.onMeta?.(parsed)
+        // V1.6：工具执行阶段的「正在查询…」轻量状态（复用 busy / streaming 状态机）
+        else if (event === 'status') handlers.onStatus?.(parsed)
         else if (event === 'token') handlers.onToken?.(parsed.text || '')
         else if (event === 'done') {
           receivedDone = true
@@ -336,6 +338,32 @@ export function getLiveSettings(id) {
 export function saveLiveSettings(id, payload) {
   const body = Array.isArray(payload) ? { reserved_fields: payload } : payload
   return http.put(`/live/rooms/${encodeURIComponent(id)}/settings`, body)
+}
+
+// ---------------------------------------------------------------- V1.6 伴侣能力
+/** GET /api/v1/tools —— 工具清单 / 开关 / 联网配置 / 记忆与提醒 */
+export function fetchTools() {
+  return http.get('/tools')
+}
+
+/** PUT /api/v1/tools/{name} —— 切换单个工具开关 */
+export function setToolEnabled(name, enabled) {
+  return http.put(`/tools/${encodeURIComponent(name)}`, { enabled })
+}
+
+/** PUT /api/v1/tools/network —— 联网总闸与 API Key（不回显明文） */
+export function saveNetworkConfig(payload) {
+  return http.put('/tools/network', payload)
+}
+
+/** DELETE /api/v1/tools/memories/{id} —— 删除一条长期记忆 */
+export function deleteMemory(id) {
+  return http.delete(`/tools/memories/${encodeURIComponent(id)}`)
+}
+
+/** DELETE /api/v1/tools/reminders/{id} —— 删除一条本地提醒 */
+export function deleteReminder(id) {
+  return http.delete(`/tools/reminders/${encodeURIComponent(id)}`)
 }
 
 export default http

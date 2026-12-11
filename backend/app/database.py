@@ -227,6 +227,32 @@ CREATE TABLE IF NOT EXISTS live_messages (
     created_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_live_messages_session ON live_messages(session_id, id);
+
+-- ============================================================ V1.6（T1.69 / D40）长期记忆与提醒
+-- profile_id 为空串表示全局记忆（NULL 不参与 SQLite 唯一约束，故用空串）
+CREATE TABLE IF NOT EXISTS memories (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id  TEXT NOT NULL DEFAULT '',
+    key         TEXT NOT NULL,
+    content     TEXT NOT NULL,
+    source      TEXT NOT NULL DEFAULT 'model',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    hit_count   INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (profile_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_memories_profile ON memories(profile_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id  TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL,
+    due_at      TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    created_at  TEXT NOT NULL,
+    done_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_at, status);
 """
 
 EXPECTED_TABLES = (
@@ -243,6 +269,9 @@ EXPECTED_TABLES = (
     "live_rooms",
     "live_sessions",
     "live_messages",
+    # V1.6（T1.69）：业务表 9 -> 11
+    "memories",
+    "reminders",
 )
 
 
@@ -302,13 +331,16 @@ class Database:
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
         # gender_added 仅首次增列为 True：种子性别回填后，再把已添加伴侣按 preset_id 回填一次
-        from app.profile.migration import migrate_v11, migrate_v12, migrate_v14
+        from app.profile.migration import migrate_v11, migrate_v12, migrate_v14, migrate_v16
 
         await migrate_v11(self, gender_added=gender_added)
         # V1.2 幂等迁移：用户档案默认行 + 首启一次性迁移昵称
         await migrate_v12(self, first_run=first_v12)
         # V1.4 幂等迁移：内置 10 个直播节目（每次启动按 profiles 现状刷新好友绑定）
         await migrate_v14(self)
+        # V1.6 幂等迁移：memories / reminders 两表（CREATE TABLE IF NOT EXISTS 已覆盖建表，
+        # 此处做存在性校验与幂等断言，V1.0 旧库免手工迁移）
+        await migrate_v16(self)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:

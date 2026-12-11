@@ -86,6 +86,10 @@ export const useAppStore = defineStore('app', () => {
   const ollamaReachable = ref(false)
   const switchingModel = ref(false)
 
+  // ------------------------------------------------------------ V1.6 伴侣能力
+  const toolsData = ref({ tools: [], memories: [], reminders: [], network: {}, tools_enabled: true })
+  const querying = ref(false) // 工具执行阶段的「正在查询…」提示
+  const toolsBusy = ref(false)
   let controller = null
   let noticeTimer = null
 
@@ -804,6 +808,47 @@ export const useAppStore = defineStore('app', () => {
     showNotice('已恢复默认性格预设')
   }
 
+  // ------------------------------------------------------------ V1.6 伴侣能力（T1.69 / T1.70）
+  async function loadTools() {
+    const resp = await api.fetchTools()
+    toolsData.value = resp.data || toolsData.value
+    return toolsData.value
+  }
+
+  async function toggleTool(name, enabled) {
+    toolsBusy.value = true
+    try {
+      await api.setToolEnabled(name, enabled)
+      await loadTools()
+      showNotice(`已${enabled ? '开启' : '关闭'}该能力`)
+    } finally {
+      toolsBusy.value = false
+    }
+  }
+
+  async function saveNetwork(payload) {
+    toolsBusy.value = true
+    try {
+      await api.saveNetworkConfig(payload)
+      await loadTools()
+      showNotice('联网能力设置已保存')
+    } finally {
+      toolsBusy.value = false
+    }
+  }
+
+  async function removeMemory(id) {
+    await api.deleteMemory(id)
+    await loadTools()
+    showNotice('已删除该条记忆')
+  }
+
+  async function removeReminder(id) {
+    await api.deleteReminder(id)
+    await loadTools()
+    showNotice('已删除该条提醒')
+  }
+
   // ------------------------------------------------------------ 发送（V1.0 逻辑保留）
   async function send(text) {
     const content = (text || '').trim()
@@ -832,6 +877,7 @@ export const useAppStore = defineStore('app', () => {
       await api.chatStream(
         { session_id: sessionId.value, message: content },
         {
+          onStatus: (data) => { querying.value = data?.phase === 'querying' },
           onToken: (token) => { assistant.content += token; assistant.pending = false },
           onDone: (data) => {
             streamDone = true
@@ -858,6 +904,7 @@ export const useAppStore = defineStore('app', () => {
       assistant.pending = false
       busy.value = false
       streaming.value = false
+      querying.value = false
       controller = null
       // V1.2 修复（T1.35）：流式完成后以数据库为准回填一次，清除临时气泡，
       // 保证聊天面板与会话列表一致；仅确认收到 done（后端已落库）时执行，
@@ -938,5 +985,8 @@ export const useAppStore = defineStore('app', () => {
     exportLiveRooms, importLiveRooms, deleteLiveRoom,
     // 动态模型选择
     modelList, modelDefault, ollamaReachable, switchingModel, loadModels, switchModel,
+    // V1.6 伴侣能力
+    toolsData, querying, toolsBusy, loadTools, toggleTool, saveNetwork,
+    removeMemory, removeReminder,
   }
 })

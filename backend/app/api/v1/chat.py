@@ -35,6 +35,8 @@ from app.schemas import (
 from app.profile.service import CompanionService
 from app.session.manager import SessionManager, estimate_tokens
 from app.state import TaskLock, TaskType
+from app.tools.orchestrator import ToolOrchestrator
+from app.tools.protocol import strip_tool_markers
 from app.utils.exceptions import BadRequestError, LockBusyError, UpstreamError
 
 router = APIRouter(tags=["chat"])
@@ -54,6 +56,11 @@ def _lock(request: Request) -> TaskLock:
 
 def _baseline(request: Request) -> VramBaseline:
     return request.app.state.vram_baseline
+
+
+def _tools(request: Request) -> ToolOrchestrator:
+    """V1.6：工具编排器单例（锁由本模块全程持有，编排器不抢锁）。"""
+    return request.app.state.tools
 
 
 def _svc(request: Request) -> CompanionService:
@@ -201,11 +208,29 @@ async def chat(payload: ChatRequest, request: Request) -> ApiResponse:
     reply = ""
     await baseline.begin(turn)
     try:
+        # V1.6（D35 / D38）：注入锚点 → 判定 → 工具执行 → 回注，全程同一把锁；
+        # 工具阶段任何异常都降级为 V1.0 原始上下文，保证默认路径零回退。
+        final_messages = context.messages
+        try:
+            tools = _tools(request)
+            prepared, specs, _ = await tools.prepare(context.messages, session_id)
+            outcome = await tools.detect_and_run(
+                prepared, specs, options, await tools.context(session_id)
+            )
+            final_messages = outcome.messages
+            if outcome.calls:
+                logger.info(
+                    f"[chat] tools used: {[item['name'] for item in outcome.calls]} "
+                    f"rounds={outcome.rounds} degraded={outcome.degraded}"
+                )
+        except Exception as exc:  # noqa: BLE001 — 工具层失败绝不打断对话
+            logger.info(f"[chat] tool phase degraded: {type(exc).__name__}: {exc}")
+            final_messages = context.messages
         result = await asyncio.wait_for(
-            llm.chat(context.messages, options=options),
+            llm.chat(final_messages, options=options),
             timeout=settings.OLLAMA_READ_TIMEOUT + 5,
         )
-        reply = result.content
+        reply = strip_tool_markers(result.content)
         elapsed = (time.perf_counter() - started) * 1000
         await mgr.append_turn(session_id, message, reply, usage=result.usage)
         await baseline.end(
@@ -262,6 +287,7 @@ async def chat_stream(payload: ChatRequest, request: Request):
         usage: dict[str, Any] = {}
         first_token_ms: float | None = None
         started = time.perf_counter()
+        phase_task: asyncio.Task | None = None
         await baseline.begin(turn)
         try:
             yield _sse("meta", {
@@ -270,8 +296,53 @@ async def chat_stream(payload: ChatRequest, request: Request):
                 "model": llm.current_model,
                 "context": context.as_dict(),
             })
+            # ---- V1.6 两阶段（T1.71 / D37 / D38）----
+            # 阶段一：小 num_predict 判定 + 工具执行（整段在同一把 TaskLock 内）；
+            # 阶段二：回注后重新发起流式生成。工具阶段失败一律降级为 V1.0 原始路径，
+            # 中间产物只作本轮临时上下文，最终仍一次完整轮原子落库。
+            final_messages = context.messages
+            try:
+                tools = _tools(request)
+                prepared, specs, _ = await tools.prepare(context.messages, session_id)
+                ctx = await tools.context(session_id)
+                queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+
+                async def emit(phase: str, detail: dict[str, Any]) -> None:
+                    # status 事件实时推送「正在查询…」，前端复用 busy/streaming 状态机
+                    await queue.put(("frame", _sse("status", {"phase": phase, **detail})))
+
+                async def collect() -> None:
+                    try:
+                        outcome = await tools.detect_and_run(
+                            prepared, specs, options, ctx, emit
+                        )
+                        await queue.put(("done", outcome))
+                    except Exception as exc:  # noqa: BLE001
+                        await queue.put(("error", exc))
+
+                phase_task = asyncio.create_task(collect(), name="v16-tool-phase")
+                while True:
+                    kind, payload = await queue.get()
+                    if kind == "frame":
+                        yield payload
+                    elif kind == "error":
+                        raise payload
+                    else:
+                        outcome = payload
+                        break
+                final_messages = outcome.messages
+                if outcome.calls:
+                    logger.info(
+                        f"[stream] tools used: {[item['name'] for item in outcome.calls]} "
+                        f"rounds={outcome.rounds} degraded={outcome.degraded}"
+                    )
+                yield _sse("status", {"phase": "generating"})
+            except Exception as exc:  # noqa: BLE001 — 工具层失败零回退
+                logger.info(f"[stream] tool phase degraded: {type(exc).__name__}: {exc}")
+                final_messages = context.messages
+                yield _sse("status", {"phase": "generating"})
             async for chunk in llm.chat_stream(
-                context.messages, cancel_event=cancel_event, options=options
+                final_messages, cancel_event=cancel_event, options=options
             ):
                 if chunk.text:
                     parts.append(chunk.text)
@@ -281,7 +352,7 @@ async def chat_stream(payload: ChatRequest, request: Request):
                 if chunk.done:
                     usage = chunk.usage
                     break
-            reply = "".join(parts)
+            reply = strip_tool_markers("".join(parts))
             elapsed = (time.perf_counter() - started) * 1000
             await mgr.append_turn(session_id, message, reply, usage=usage)
             await baseline.end(
@@ -302,6 +373,8 @@ async def chat_stream(payload: ChatRequest, request: Request):
         except asyncio.CancelledError:
             # 客户端断开 / 点击「停止生成」：落库已生成部分 + 释放锁
             cancel_event.set()
+            if phase_task is not None and not phase_task.done():
+                phase_task.cancel()
             partial = "".join(parts)
             try:
                 if partial:
@@ -319,6 +392,8 @@ async def chat_stream(payload: ChatRequest, request: Request):
             raise
         except Exception as exc:  # noqa: BLE001
             cancel_event.set()
+            if phase_task is not None and not phase_task.done():
+                phase_task.cancel()
             error = _as_upstream(exc)
             try:
                 await baseline.end(

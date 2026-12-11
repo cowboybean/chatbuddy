@@ -1,0 +1,134 @@
+{
+  "version": "V1.6",
+  "base": "http://127.0.0.1:8000/api/v1",
+  "results": [
+    {
+      "item": "① migrate_v16 幂等建表（业务表 9 -> 11）",
+      "pass": true,
+      "detail": "tables=15"
+    },
+    {
+      "item": "② 注册表 14 项：P0 六 / P1 五 / 联网三",
+      "pass": true,
+      "detail": "p0=6 p1=5 network=3"
+    },
+    {
+      "item": "③ 联网三项默认关闭且 requires_network",
+      "pass": true,
+      "detail": "enabled=[False, False, False]"
+    },
+    {
+      "item": "④ 工具总开关开 / 联网总闸关（D41 默认）",
+      "pass": true,
+      "detail": "tools=True network=False"
+    },
+    {
+      "item": "⑤ 四级兜底解析（L1 JSON / L2 fenced / L3 标记 / L4 整段）",
+      "pass": true,
+      "detail": "get_current_time/L3, calculate/L1, random_choice/L2, get_profile/L3, get_current_time/L4, None/L0"
+    },
+    {
+      "item": "⑥ 被动注入锚点 + 清单：不新增消息条数、长度受限",
+      "pass": true,
+      "detail": "messages=2 block=726 limit=800"
+    },
+    {
+      "item": "⑦ 工具标记清洗不影响正常文本",
+      "pass": true,
+      "detail": "strip ok"
+    },
+    {
+      "item": "⑧ P0 六工具 + P1 记忆 / 提醒 / 统计结果正确",
+      "pass": true,
+      "detail": "13/13"
+    },
+    {
+      "item": "⑨ 白名单求值拒绝任意代码 / Name 节点",
+      "pass": true,
+      "detail": "无法计算：表达式含不允许的成分。仅支持数字与 + - * / // %  | 表达式过长或含非法字符，请改用简单四则表达式。"
+    },
+    {
+      "item": "⑩ 联网占位不发起请求、返回未启用",
+      "pass": true,
+      "detail": "该能力当前未启用，请直接回答用户。"
+    },
+    {
+      "item": "⑪ app_state 开关覆盖生效且关闭项不注入",
+      "pass": true,
+      "detail": "raw=false"
+    },
+    {
+      "item": "⑫ 编排：工具标记被识别、执行并回注（中间产物不落库）",
+      "pass": true,
+      "detail": "calls=1 rounds=1"
+    },
+    {
+      "item": "⑬ 无标记走原路径，不产生工具调用",
+      "pass": true,
+      "detail": "calls=0"
+    },
+    {
+      "item": "⑭ 判定异常降级为普通回复",
+      "pass": true,
+      "detail": "calls=0"
+    },
+    {
+      "item": "⑮ 轮次上限 TOOL_MAX_ROUNDS=2 生效",
+      "pass": true,
+      "detail": "rounds=2 calls=2"
+    },
+    {
+      "item": "⑯ /status version=1.6.0 且 tools_enabled 字段存在",
+      "pass": true,
+      "detail": "version=1.6.0 tools=True"
+    },
+    {
+      "item": "⑰ GET /tools 清单含 enabled / requires_network / risk_level",
+      "pass": true,
+      "detail": "count=14"
+    },
+    {
+      "item": "⑱ 联网三项默认关闭（HTTP 侧）",
+      "pass": true,
+      "detail": "network=[False, False, False]"
+    },
+    {
+      "item": "⑲ PUT /tools/{name} 开关可切换并即时反映",
+      "pass": true,
+      "detail": "code=0"
+    },
+    {
+      "item": "⑳ 未知工具 1004 / 非法参数 1002（沿用既有错误码）",
+      "pass": true,
+      "detail": "unknown=1004 invalid=1002"
+    },
+    {
+      "item": "㉑ PUT /tools/network 保持默认关闭且不回显 Key",
+      "pass": true,
+      "detail": "network={'enabled': False, 'api_key_set': False}"
+    },
+    {
+      "item": "㉒ /chat 兜底路径可用（工具两阶段零回退）",
+      "pass": true,
+      "detail": "reply=[温和伴侣·第14轮·ctx28条] 关于「你好」，我记住了我们的设定，接着聊吧"
+    },
+    {
+      "item": "㉓ SSE 两阶段仍含 meta / token / done，且无 error",
+      "pass": true,
+      "detail": "events=['meta', 'status', 'token', 'done']"
+    },
+    {
+      "item": "㉔ 工具调用不产生重复落库（user/assistant 成对）",
+      "pass": true,
+      "detail": "before=26 after=30 tail=['user', 'assistant', 'user', 'assistant']"
+    },
+    {
+      "item": "㉕ 结束后锁释放回 idle（423 语义不变）",
+      "pass": true,
+      "detail": "status=idle"
+    }
+  ],
+  "passed": 25,
+  "total": 25,
+  "all_pass": true
+}

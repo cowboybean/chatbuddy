@@ -1,0 +1,139 @@
+{
+  "version": "V1.4",
+  "base": "http://127.0.0.1:8000/api/v1",
+  "results": [
+    {
+      "item": "① /live/config 返回计时配置",
+      "pass": true,
+      "detail": "window_seconds=180 require_danmaku=True"
+    },
+    {
+      "item": "② 内置直播节目存在且「深夜电台」保留（D17 / V1.4.1 兼容）",
+      "pass": true,
+      "detail": "rooms=10 builtin=10 names=['深夜电台', '甜品与旧书店', '阳台植物夜话', '夜跑路线分享', '插画边角的小涂鸦', '旧书摊摘抄', '球场复盘', '毛绒玩具夜聊', '深夜歌单', '手写贺卡时间']"
+    },
+    {
+      "item": "③ 内置直播间字段完整且状态为 live",
+      "pass": true,
+      "detail": "name=深夜电台 host=苏晚 viewers=1326"
+    },
+    {
+      "item": "④ 卡片带好友标记结构（D17 好友上下文判定入口）",
+      "pass": true,
+      "detail": "friend={'is_friend': True, 'friend_profile_id': 'prof_8da41b2d84d34dafa5847b7c', 'has_chat_summary': True}"
+    },
+    {
+      "item": "⑤ 详情返回 has_history / window_seconds",
+      "pass": true,
+      "detail": "has_history=True window=180"
+    },
+    {
+      "item": "⑥ enter(new) 建立 active 会话并生成开场轮",
+      "pass": true,
+      "detail": "sid=live_609680d2646 messages=1 trigger=enter"
+    },
+    {
+      "item": "⑦ 开场轮消息结构完整",
+      "pass": true,
+      "detail": "round_no=1"
+    },
+    {
+      "item": "⑧ 每轮固定 5 项结构化内容（D18）",
+      "pass": true,
+      "detail": "payload_keys=['room_info', 'scene', 'speech', 'danmaku', 'reserved', 'round_no', 'trigger']"
+    },
+    {
+      "item": "⑨ 窗口秒数与配置一致",
+      "pass": true,
+      "detail": "enter=180 config=180"
+    },
+    {
+      "item": "⑩ 发言后返回会话全量消息（含用户自己的话）",
+      "pass": true,
+      "detail": "messages=3 roles=['host', 'user', 'host']"
+    },
+    {
+      "item": "⑪ 主播按用户发言生成下一轮（trigger=user）",
+      "pass": true,
+      "detail": "round_no=2 trigger=user"
+    },
+    {
+      "item": "⑫ 用户消息 payload 为空、主播消息 5 项齐全",
+      "pass": true,
+      "detail": "user payload=empty, host payload=5 keys"
+    },
+    {
+      "item": "⑬ 超时轮依据上一轮弹幕生成新回复（D19）",
+      "pass": true,
+      "detail": "skipped=False round_no=3"
+    },
+    {
+      "item": "⑭ 超时轮仍返回完整 5 项（保证循环可继续）",
+      "pass": true,
+      "detail": "danmaku=3"
+    },
+    {
+      "item": "⑮ 保留字段配置可保存并回读（D21）",
+      "pass": true,
+      "detail": "cleaned=[{'key': 'mood', 'label': '今日氛围', 'value': '安静、微醺'}]"
+    },
+    {
+      "item": "⑯ 保留字段成为每轮回复第 5 项",
+      "pass": true,
+      "detail": "reserved=[{'key': 'mood', 'label': '今日氛围', 'value': '安静、微醺'}]"
+    },
+    {
+      "item": "⑰ /messages 与 round 返回的消息一致",
+      "pass": true,
+      "detail": "listed=6 round=6"
+    },
+    {
+      "item": "⑱ leave 关闭会话但保留聊天内容",
+      "pass": true,
+      "detail": "status=closed kept=True"
+    },
+    {
+      "item": "⑲ 退出后详情页 has_history=true（触发新开/续播选择）",
+      "pass": true,
+      "detail": "has_history=True initial=True"
+    },
+    {
+      "item": "⑳ resume 续播：保留历史、会话沿用、轮数不重置",
+      "pass": true,
+      "detail": "messages=6/6 round_count=4"
+    },
+    {
+      "item": "㉑ new 重开：清空旧聊天内容、只留新开场轮",
+      "pass": true,
+      "detail": "messages=1 new_sid=live_d9a888597a5"
+    },
+    {
+      "item": "㉒ 不存在的直播间返回业务错误码",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "㉓ 非法 mode 被拒绝",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "㉔ 空发言被拒绝",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "㉕ 无效会话被拒绝",
+      "pass": true,
+      "detail": "code=1004"
+    },
+    {
+      "item": "㉖ 既有接口 /status 与 /profiles 不受 V1.4 影响",
+      "pass": true,
+      "detail": "status=0 profiles=0"
+    }
+  ],
+  "passed": 26,
+  "total": 26,
+  "all_pass": true
+}
