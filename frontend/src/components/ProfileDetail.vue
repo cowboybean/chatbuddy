@@ -181,7 +181,7 @@ onUnmounted(() => store.clearLeaveGuard())
               </label>
               <label class="form-field">
                 <span>TA 对我的称呼</span>
-                <input v-model="form.call_me" type="text" maxlength="30" placeholder="例如：阿牛" />
+                <input v-model="form.call_me" type="text" maxlength="30" placeholder="例如：小明" />
               </label>
               <label class="form-field">
                 <span>性别</span>

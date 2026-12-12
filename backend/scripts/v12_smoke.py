@@ -60,7 +60,7 @@ async def verify_restart(client: httpx.AsyncClient, profile_id: str, rec: Record
     user = (await client.get("/user/profile")).json().get("data", {})
     rec.check(
         "重启后用户档案六字段不丢（DoD ④）",
-        user.get("name") == "阿牛" and user.get("nickname") == "小牛"
+        user.get("name") == "小明" and user.get("nickname") == "阿明"
         and user.get("gender") == "男" and user.get("avatar") == "🐻"
         and user.get("birthday") == "1996-08-20" and user.get("signature") == "本地优先",
         f"name={user.get('name')} nickname={user.get('nickname')} birthday={user.get('birthday')}",
@@ -160,12 +160,12 @@ async def run(base: str, out: str) -> int:
 
         # 4. 用户档案全字段保存
         saved = (await client.put("/user/profile", json={
-            "name": "阿牛", "nickname": "小牛", "gender": "男", "avatar": "🐻",
+            "name": "小明", "nickname": "阿明", "gender": "男", "avatar": "🐻",
             "birthday": "1996-08-20", "signature": "本地优先",
         })).json().get("data", {})
         rec.check(
             "PUT /user/profile 六字段保存并回读（DoD ④）",
-            saved.get("name") == "阿牛" and saved.get("nickname") == "小牛"
+            saved.get("name") == "小明" and saved.get("nickname") == "阿明"
             and saved.get("gender") == "男" and saved.get("avatar") == "🐻"
             and saved.get("birthday") == "1996-08-20" and saved.get("signature") == "本地优先"
             and saved.get("age") == expected_age("1996-08-20"),
@@ -175,7 +175,7 @@ async def run(base: str, out: str) -> int:
         rec.check(
             "保存后 /status.user 即时反映用户头像与昵称",
             (status2.get("user") or {}).get("avatar") == "🐻"
-            and (status2.get("user") or {}).get("nickname") == "小牛",
+            and (status2.get("user") or {}).get("nickname") == "阿明",
             f"user={status2.get('user')}",
         )
 
@@ -184,7 +184,7 @@ async def run(base: str, out: str) -> int:
         default_detail = (await client.get(f"/profiles/{default_id}")).json().get("data", {})
         rec.check(
             "用户昵称编译进伴侣 system_prompt（D7 / DoD ⑤）",
-            "昵称是「小牛」" in (default_detail.get("system_prompt") or ""),
+            "昵称是「阿明」" in (default_detail.get("system_prompt") or ""),
             f"prompt_len={len(default_detail.get('system_prompt') or '')}",
         )
         rec.check(
@@ -311,7 +311,7 @@ async def run(base: str, out: str) -> int:
         await client.put(f"/profiles/{default_id}", json={"birthday": birthday})
 
         # 11. 复原用户昵称供重启验证
-        await client.put("/user/profile", json={"nickname": "小牛"})
+        await client.put("/user/profile", json={"nickname": "阿明"})
         kept_profile_id = default_id
 
     summary["results"] = rec.items

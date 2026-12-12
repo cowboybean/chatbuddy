@@ -178,7 +178,7 @@ async def run(base: str, out: str) -> int:
         # V1.2：my_nickname 已迁至用户档案，不再随伴侣档案提交（后端忽略该字段）
         payload = {
             "name": "阿澈", "alias": "小澈", "avatar": "🌊",
-            "tagline": "一个爱聊天的验收用伴侣", "call_me": "阿牛",
+            "tagline": "一个爱聊天的验收用伴侣", "call_me": "小明",
             "relations": ["朋友", "同学"], "impression": "喜欢把话说清楚",
             "affinity": 72, "gender": "女", "personality_id": "sweet", "source": "manual",
         }

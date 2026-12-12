@@ -1,6 +1,6 @@
 # chatbuddy · 本地 AI 伴侣 H5 应用
 
-> 工程根目录：`D:\workbuddy\chatbuddy`（Windows，D 盘）
+> 工程根目录：`<project_root>`（clone 后的本地路径，不限盘符）
 > 当前版本：**V1.6 伴侣基础能力：工具调用与本地记忆** · `v1.6.0`（APP_VERSION 1.6.0，基于 V1.5 / `v1.5.0`）
 
 本地运行的 AI 伴侣 H5 应用：Ollama 提供本地大模型中文对话（默认 Qwen3.6-35B-A3B IQ2_M，可在设置页动态切换），FastAPI + SQLite 持久化，Vue 3 微信 PC 版三栏界面，8000 单端口托管，支持局域网访问。V1.1 新增多伴侣档案、通讯录、附近的人、性格预设与两层对话参数配置；V1.1.1 补充性别字段（女 / 男 / 保密，默认保密）；V1.2 新增用户档案（名称 / 昵称 / 性别 / 头像 / 生日 / 个性签名）、伴侣生日与自动年龄、会话与伴侣一对一，并移除聊天顶栏「+」；V1.3 新增设置页动态模型选择（Ollama 已导入模型下拉即时切换、落库持久化、一键回退）；V1.5 提供一键运行分发包；V1.6 新增工具调用与本地记忆（14 个注册项：时间 / 关系时间轴 / 聊天检索 / 档案 / 计算 / 随机 / 长期记忆 / 提醒 / 统计 / 联网占位），让伴侣能感知时间、检索本地信息，默认全本地、零联网。
@@ -105,7 +105,7 @@ build_web.bat
 
 ## 模型与程序都不安装在 C 盘（重要）
 
-- `start_ollama.bat` 与 `pull_model.bat` 都强制设置 `OLLAMA_MODELS=%~dp0models`，模型 blobs 落在 `D:\workbuddy\chatbuddy\models\`，**不会**回落到默认的 `C:\Users\<user>\.ollama\models`。
+- `start_ollama.bat` 与 `pull_model.bat` 都强制设置 `OLLAMA_MODELS=%~dp0models`，模型 blobs 落在工程目录下的 `models/`（即 `%cd%\models`），**不会**回落到默认的 `C:\Users\<user>\.ollama\models`。
 - `setup_ollama.bat` 使用官方 Windows **zip 便携版**解压到 `tools/ollama/`，**不要运行 `OllamaSetup.exe`**（安装版会写入 C 盘用户目录）。
 - `models/`、`tools/ollama/`、`tools/*.zip` 均已 gitignore，不进版本库。
 - 若本机已存在系统级 Ollama，脚本会复用其二进制，但模型依旧写入工程目录。

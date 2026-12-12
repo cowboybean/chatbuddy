@@ -20,12 +20,12 @@
     {
       "item": "PUT /user/profile 六字段保存并回读（DoD ④）",
       "pass": true,
-      "detail": "name=阿牛 age=30"
+      "detail": "name=小明 age=30"
     },
     {
       "item": "保存后 /status.user 即时反映用户头像与昵称",
       "pass": true,
-      "detail": "user={'name': '阿牛', 'avatar': '🐻', 'nickname': '小牛'}"
+      "detail": "user={'name': '小明', 'avatar': '🐻', 'nickname': '阿明'}"
     },
     {
       "item": "用户昵称编译进伴侣 system_prompt（D7 / DoD ⑤）",

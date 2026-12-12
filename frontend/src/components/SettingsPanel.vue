@@ -235,7 +235,7 @@ onMounted(async () => {
         <div class="form-grid">
           <label class="form-field">
             <span>名称 <b>*</b></span>
-            <input v-model="userForm.name" type="text" maxlength="30" placeholder="例如：阿牛" />
+            <input v-model="userForm.name" type="text" maxlength="30" placeholder="例如：小明" />
           </label>
           <label class="form-field">
             <span>昵称 <small>伴侣对你的称呼，写入对话设定</small></span>
