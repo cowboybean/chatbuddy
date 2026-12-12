@@ -154,6 +154,12 @@ build_web.bat
 
 打包分发包：运行 `make_dist.bat`，产物在 `dist/chatbuddy/`。
 
+#### 模型怎么获取？（最常被问到）
+
+- **用分发包的话不用下载**：模型 `qwen3.6:35b-a3b-iq2m`（约 11.7 GB）已随包附带，解压即用、全程离线。
+- **从源码跑才需要自己放模型**：仓库不含模型文件（`models/` 已 gitignore）。到 Hugging Face 等社区下载 `Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive` 的 **IQ2_M 量化 GGUF**（约 11.66 GB），放到 `models/qwen/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-IQ2_M.gguf`——文件名必须一致，`Modelfile.qwen36` 与 `pull_model.bat` 都引用它。然后按上面步骤 1 用 `pull_model.bat` 导入为 `qwen3.6:35b-a3b-iq2m` 即可。
+- **显存不够可换小模型**：`ollama pull qwen2.5:7b-instruct-q4_K_M`，再把 `backend/.env` 的 `OLLAMA_MODEL` 改为该 tag。
+
 ### 方式三：没有模型也能先看界面
 
 ```bat
