@@ -113,7 +113,13 @@ chatbuddy/
 
 适合只想体验的用户。
 
-1. 获取打包好的 `chatbuddy` 分发包（约 14 GB），解压到**非 C 盘**、剩余空间 ≥16 GB 的目录，路径尽量不含中文、空格和特殊符号。
+> **下载分发包（百度网盘）**：`chatbuddy-v1.6.0.zip`（约 13 GB，含本地模型，解压即用）
+>
+> 链接：https://pan.baidu.com/s/1CQkuDkETiebAWb4xivQUOA?pwd=9qrn　提取码：`9qrn`
+>
+> 若链接失效，可在 [Issues](https://github.com/cowboybean/chatbuddy/issues) 留言，我会更新。
+
+1. 下载上面的分发包，解压到**非 C 盘**、剩余空间 ≥16 GB 的目录，路径尽量不含中文、空格和特殊符号。
 2. 双击 `run.bat`，弹出黑色窗口显示启动进度。
 3. 出现 `3/3 Health check passed. chatbuddy is ready.` 后，浏览器自动打开 `http://127.0.0.1:8000/`。
 4. 用完双击 `stop.bat` 停止服务（**直接关闭黑窗口不会停止服务**）。
