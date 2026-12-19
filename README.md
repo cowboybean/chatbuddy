@@ -162,7 +162,8 @@ chatbuddy/
 
 > **下载分发包（百度网盘）**：`chatbuddy-v1.6.0.zip`（约 13 GB，含本地模型，解压即用）
 >
-> 链接：https://pan.baidu.com/s/1CQkuDkETiebAWb4xivQUOA?pwd=9qrn　提取码：`9qrn`
+> 链接：https://pan.baidu.com/s/1CQkuDkETiebAWb4xivQUOA?pwd=9qrn
+> 提取码：`9qrn`
 >
 > 若链接失效，可在 [Issues](https://github.com/cowboybean/chatbuddy/issues) 留言，我会更新。
 
