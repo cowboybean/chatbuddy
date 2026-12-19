@@ -392,3 +392,92 @@ async def migrate_v16(db: "Database") -> None:
     names = await db.table_names()
     assert "memories" in names and "reminders" in names, "V1.6 tables not ready"
     logger.info("[migrate] V1.6 ready: memories / reminders (idempotent)")
+
+
+# ---------------------------------------------------------------- V1.7（T1.73 / D43 / T1.81）
+async def migrate_v17(db: "Database") -> str:
+    """V1.7 幂等迁移：三表就绪校验 + 内置剧本《雨夜来信》种子。
+
+    1. 三表由 SCHEMA_SQL 的 CREATE TABLE IF NOT EXISTS 建立；此处做存在性断言，
+       极端情况下显式补建（幂等），保证 V1.0 旧库免手工迁移；
+    2. 内置剧本以固定 id=script_builtin_rainynight INSERT OR IGNORE 落库，
+       内容由 app/script/seeds.py 提供（chatbuddy.script/v1 单条目），
+       经 clean_script_definition 校验后写入 content JSON；不覆盖用户后续编辑；
+    3. 旧库中 content 缺失 / 结构不完整时补一次（仅补齐，不覆盖已有内容）。
+    """
+    tables = set(await db.table_names())
+    expected = {"script_scripts", "script_sessions", "script_messages"}
+    missing = expected - tables
+    if missing:
+        if "script_scripts" in missing:
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS script_scripts ("
+                "id TEXT PRIMARY KEY, title TEXT NOT NULL, genre TEXT NOT NULL DEFAULT '', "
+                "cover TEXT NOT NULL DEFAULT '🎭', summary TEXT NOT NULL DEFAULT '', "
+                "author TEXT NOT NULL DEFAULT '', difficulty TEXT NOT NULL DEFAULT '入门', "
+                "player_role TEXT NOT NULL DEFAULT '', content TEXT NOT NULL DEFAULT '{}', "
+                "is_builtin INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', "
+                "sort INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+            )
+        if "script_sessions" in missing:
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS script_sessions ("
+                "id TEXT PRIMARY KEY, script_id TEXT NOT NULL REFERENCES script_scripts(id) ON DELETE CASCADE, "
+                "status TEXT NOT NULL DEFAULT 'active', mode TEXT NOT NULL DEFAULT 'new', "
+                "current_stage_id TEXT NOT NULL DEFAULT '', stage_round INTEGER NOT NULL DEFAULT 0, "
+                "round_count INTEGER NOT NULL DEFAULT 0, clues_found TEXT NOT NULL DEFAULT '[]', "
+                "flags TEXT NOT NULL DEFAULT '{}', ending_id TEXT NOT NULL DEFAULT '', "
+                "last_round_at TEXT, created_at TEXT NOT NULL, closed_at TEXT, updated_at TEXT NOT NULL)"
+            )
+        if "script_messages" in missing:
+            await db.execute(
+                "CREATE TABLE IF NOT EXISTS script_messages ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "session_id TEXT NOT NULL REFERENCES script_sessions(id) ON DELETE CASCADE, "
+                "script_id TEXT NOT NULL, "
+                "role TEXT NOT NULL CHECK (role IN ('user','narrator','npc','system')), "
+                "speaker TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '', "
+                "content TEXT NOT NULL DEFAULT '', payload TEXT, "
+                "trigger TEXT NOT NULL DEFAULT 'enter', stage_no INTEGER NOT NULL DEFAULT 0, "
+                "round_no INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)"
+            )
+
+    from app.script.format import clean_script_definition, script_columns
+    from app.script.seeds import BUILTIN_SCRIPT, BUILTIN_SCRIPT_ID
+
+    definition = clean_script_definition(BUILTIN_SCRIPT)
+    columns = script_columns(definition)
+    now = _now()
+    await db.execute(
+        "INSERT OR IGNORE INTO script_scripts "
+        "(id, title, genre, cover, summary, author, difficulty, player_role, content, "
+        " is_builtin, status, sort, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?, ?)",
+        (
+            BUILTIN_SCRIPT_ID, columns["title"], columns["genre"], columns["cover"],
+            columns["summary"], columns["author"], columns["difficulty"],
+            columns["player_role"], columns["content"], columns["sort"], now, now,
+        ),
+    )
+    row = await db.fetch_one(
+        "SELECT content FROM script_scripts WHERE id = ?", (BUILTIN_SCRIPT_ID,)
+    )
+    try:
+        current = json.loads((row or {}).get("content") or "{}")
+    except (TypeError, ValueError):
+        current = {}
+    if not isinstance(current, dict) or not current.get("opening") or not current.get("stages"):
+        await db.execute(
+            "UPDATE script_scripts SET content = ?, updated_at = ? WHERE id = ?",
+            (columns["content"], now, BUILTIN_SCRIPT_ID),
+        )
+
+    names = await db.table_names()
+    assert expected.issubset(set(names)), "V1.7 tables not ready"
+    logger.info(
+        f"[migrate] V1.7 ready: 3 script tables (idempotent), "
+        f"builtin={BUILTIN_SCRIPT_ID} roles={len(definition['roles'])} "
+        f"stages={len(definition['stages'])} clues={len(definition['clues'])} "
+        f"endings={len(definition['endings'])}"
+    )
+    return BUILTIN_SCRIPT_ID

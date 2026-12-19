@@ -5,20 +5,26 @@ import Icon from './Icon.vue'
 import LiveRoomList from './LiveRoomList.vue'
 import LiveRoomDetail from './LiveRoomDetail.vue'
 import LiveRoomSettings from './LiveRoomSettings.vue'
+import ScriptList from './ScriptList.vue'
+import ScriptDetail from './ScriptDetail.vue'
+import ScriptEditor from './ScriptEditor.vue'
 
 /**
- * V1.4.1：发现页右分栏。
- * - 直播：liveView='list' 推荐 3 个直播间，'room' 直播间对话页，'settings' 独立设置页；
- *   首次进入无历史直接开场，有历史弹「开始新的直播 / 接上一次直播」；
+ * 发现页右分栏。
+ * - 直播：liveView='list' 推荐 9 个直播间，'room' 对话页，'settings' 独立设置页；
+ * - 剧本杀（V1.7）：scriptView='list' 剧本列表，'play' 游玩页，'editor' 创作页；
  * - 朋友圈：仍为占位（本版不开发）。
+ * 退出重进弹层：直播与剧本杀各自独立，互不干扰。
  */
 const store = useAppStore()
 const tabs = {
   live: { title: '直播', icon: 'live', desc: '正在发生的 live 现场' },
+  script: { title: '剧本杀', icon: 'script', desc: '一场由你决定走向的故事' },
   moments: { title: '朋友圈', icon: 'moments', desc: '彼此的近况与分享' },
 }
 const current = computed(() => tabs[store.discoverTab] || tabs.live)
 const isLive = computed(() => store.discoverTab === 'live')
+const isScript = computed(() => store.discoverTab === 'script')
 </script>
 
 <template>
@@ -35,6 +41,21 @@ const isLive = computed(() => store.discoverTab === 'live')
           <h2>{{ current.title }}</h2>
         </div>
         <div class="discover-live-scroll"><LiveRoomList /></div>
+      </template>
+    </template>
+
+    <!-- V1.7 剧本杀：列表 / 游玩 / 创作三选一 -->
+    <template v-else-if="isScript">
+      <ScriptEditor v-if="store.scriptView === 'editor'" />
+      <ScriptDetail v-else-if="store.scriptView === 'play'" />
+      <template v-else>
+        <div class="discover-head">
+          <button class="wx-back" title="返回发现" @click="store.backToList()">
+            <Icon name="back" :size="20" />
+          </button>
+          <h2>{{ current.title }}</h2>
+        </div>
+        <div class="discover-script-scroll"><ScriptList /></div>
       </template>
     </template>
 
@@ -56,7 +77,7 @@ const isLive = computed(() => store.discoverTab === 'live')
       </div>
     </template>
 
-    <!-- 退出重进：新开 / 续播 选择弹层 -->
+    <!-- 直播退出重进：新开 / 续播 选择弹层 -->
     <div v-if="store.liveChoiceOpen" class="live-modal-mask" @click.self="store.liveChoiceOpen = false">
       <div class="live-modal">
         <h3>重新进入「{{ store.liveRoom?.name }}」</h3>
@@ -70,6 +91,23 @@ const isLive = computed(() => store.discoverTab === 'live')
           <span>保留聊天内容，接着和主播互动</span>
         </button>
         <button class="live-modal-cancel" @click="store.liveChoiceOpen = false">取消</button>
+      </div>
+    </div>
+
+    <!-- V1.7 剧本杀退出重进：新开 / 续玩 选择弹层 -->
+    <div v-if="store.scriptChoiceOpen" class="live-modal-mask" @click.self="store.scriptChoiceOpen = false">
+      <div class="live-modal">
+        <h3>重新进入「{{ store.scriptDetail?.title || '剧本' }}」</h3>
+        <p>检测到上一次的游玩记录，你想怎么继续？</p>
+        <button class="live-modal-opt primary" @click="store.enterScript(store.scriptPendingId, 'new')">
+          <b>重新开始</b>
+          <span>清空之前的游玩记录，从开场旁白重新开始</span>
+        </button>
+        <button class="live-modal-opt" @click="store.enterScript(store.scriptPendingId, 'resume')">
+          <b>接着上次玩</b>
+          <span>保留阶段、线索册与全部对话，继续这一局</span>
+        </button>
+        <button class="live-modal-cancel" @click="store.scriptChoiceOpen = false">取消</button>
       </div>
     </div>
   </div>

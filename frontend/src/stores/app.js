@@ -90,6 +90,27 @@ export const useAppStore = defineStore('app', () => {
   const toolsData = ref({ tools: [], memories: [], reminders: [], network: {}, tools_enabled: true })
   const querying = ref(false) // 工具执行阶段的「正在查询…」提示
   const toolsBusy = ref(false)
+
+  // ------------------------------------------------------------ V1.7 发现 · 剧本杀
+  const scriptConfig = ref({})
+  const scripts = ref([]) // 剧本卡片列表
+  const scriptDetail = ref(null) // 当前剧本详情（含完整定义）
+  const scriptSession = ref(null) // 当前游玩会话概要（阶段 / 线索 / 结局）
+  const scriptMessages = ref([]) // 当前会话消息
+  const scriptBusy = ref(false)
+  const scriptView = ref('list') // list | play | editor
+  const scriptEditorMode = ref('create') // create | edit
+  const scriptEditorDraft = ref(null) // 编辑器草稿（chatbuddy.script/v1 单条目）
+  const scriptEditorDirty = ref(false)
+  const scriptImportOpen = ref(false)
+  const scriptImportItems = ref([])
+  const scriptImportFileName = ref('')
+  const scriptManagerOpen = ref(false) // 导出 / 删除弹层
+  const scriptChoiceOpen = ref(false) // 退出重进：新开 / 续玩
+  const scriptPendingId = ref('')
+  const scriptError = ref('')
+  const scriptOptions = ref([]) // 当前轮 A/B 动态选项
+  const scriptEnding = ref(null) // 结局块
   let controller = null
   let noticeTimer = null
 
@@ -253,7 +274,7 @@ export const useAppStore = defineStore('app', () => {
   async function switchNav(nav) {
     if (!(await canLeave())) return
     clearLeaveGuard()
-    if (nav !== 'discover') resetLive() // T1.45：离开发现页停掉直播计时器
+    if (nav !== 'discover') { resetLive(); resetScript() } // T1.45：离开发现页停直播计时器 / 清剧本状态
     activeNav.value = nav
     mobileView.value = 'list'
     searchQuery.value = ''
@@ -342,11 +363,14 @@ export const useAppStore = defineStore('app', () => {
     searchQuery.value = ''
     mobileView.value = 'list'
     resetLive() // T1.45：重新进入发现页时清理上一轮直播计时器
+    resetScript()
   }
 
-  /** T1.40：切换发现页项目，窄屏同时切到内容栏（桌面端无影响）。 */
+  /** T1.40：切换发现页项目，窄屏同时切到内容栏（桌面端无影响）。V1.7 增剧本杀分支。 */
   function selectDiscoverTab(tab) {
-    if (tab !== 'live') resetLive() // T1.45：离开直播项目即停计时、关会话
+    if (tab === 'live') resetScript() // 离开剧本杀项目即清游玩状态
+    else if (tab === 'script') resetLive() // 离开直播项目即停计时、关会话
+    else { resetLive(); resetScript() }
     discoverTab.value = tab
     activeNav.value = 'discover'
     contentRoute.value = 'discover'
@@ -849,6 +873,270 @@ export const useAppStore = defineStore('app', () => {
     showNotice('已删除该条提醒')
   }
 
+  // ------------------------------------------------------------ V1.7 发现 · 剧本杀（T1.76 / D44）
+  const DEFAULT_GM_PROMPT = '你是本剧本的主持人兼旁白，同时扮演 roles 中全部 NPC；旁白一律用第二人称「你」叙述。\n\n【每轮输出】严格输出一个 JSON 对象，含六个键：narration、dialogues、options（固定 2 项，option_id 分别为 a 和 b）、clue_updates、stage_advance（stay / next / ending:<结局 id>）、ending（非结局轮为空对象）。不要输出 JSON 之外的解释文字。\n\n【A/B 选项】两项必须是用户此刻可做的两个互不相同的行动或追问，贴合当前 stage 的 goal，≤30 字，不剧透 secret、不与上一轮重复。C 输入框由前端恒定提供，你不生成第三项。\n\n【推进】当前阶段 goal 达成且本阶段至少发出 1 条线索后才置 next，否则 stay；不得越级；只有最后阶段可置 ending:<id>，判定依据 endings.condition。单阶段达到 max_rounds 时收敛并推进。\n\n【风格】中文、克制，旁白每段 ≤120 字；不替用户做决定、不剧透真相、不提及剧本格式或模型本身。'
+
+  function emptyScriptDefinition() {
+    return {
+      title: '', genre: '悬疑 / 推理', cover: '🎭', summary: '', author: '',
+      difficulty: '入门', player_role: '', opening: '', gm_prompt: DEFAULT_GM_PROMPT,
+      roles: [],
+      stages: [{ id: 's1', title: '第一阶段', setting: '', goal: '', narration: '', max_rounds: 6, clue_ids: [] }],
+      clues: [], endings: [{ id: 'e1', title: '结局一', narration: '', condition: '' }], sort: 0,
+    }
+  }
+
+  async function loadScriptConfig() {
+    try {
+      const res = await api.scriptConfig()
+      scriptConfig.value = res.data || {}
+    } catch { scriptConfig.value = {} }
+  }
+
+  async function loadScripts() {
+    try {
+      const res = await api.listScripts()
+      scripts.value = res.data?.scripts || []
+    } catch { scripts.value = [] }
+    return scripts.value
+  }
+
+  /** 从当前会话最后一条旁白消息里取出 A/B 选项与结局块。 */
+  function syncScriptRound() {
+    const reversed = [...scriptMessages.value].reverse()
+    const last = reversed.find((m) => m.role === 'narrator' && m.payload)
+    scriptOptions.value = last?.payload?.options || []
+    const endingMsg = reversed.find((m) => m.role === 'system' && m.payload)
+    scriptEnding.value = scriptSession.value?.status === 'finished'
+      ? (endingMsg?.payload || last?.payload?.ending || null)
+      : null
+  }
+
+  async function openScript(id) {
+    scriptError.value = ''
+    try {
+      const res = await api.getScript(id)
+      scriptDetail.value = res.data
+      scriptSession.value = res.data?.session || null
+      if (res.data?.has_history) {
+        scriptPendingId.value = id
+        scriptChoiceOpen.value = true
+        scriptView.value = 'list'
+        mobileView.value = 'content'
+        return { needChoice: true }
+      }
+      await enterScript(id, 'new')
+      return { needChoice: false }
+    } catch (err) {
+      scriptError.value = err.message || '剧本加载失败'
+      showNotice(scriptError.value)
+      return { needChoice: false }
+    }
+  }
+
+  async function enterScript(id, mode = 'new') {
+    scriptChoiceOpen.value = false
+    scriptBusy.value = true
+    scriptError.value = ''
+    try {
+      const res = await api.enterScript(id, mode)
+      const data = res.data || {}
+      if (scriptDetail.value?.id !== id) {
+        scriptDetail.value = (await api.getScript(id)).data || null
+      }
+      scriptSession.value = data.session || null
+      scriptMessages.value = data.messages || []
+      syncScriptRound()
+      scriptView.value = 'play'
+      activeNav.value = 'discover'
+      contentRoute.value = 'discover'
+      discoverTab.value = 'script'
+      mobileView.value = 'content'
+      return true
+    } catch (err) {
+      scriptError.value = err.message || '进入剧本失败'
+      showNotice(scriptError.value)
+      return false
+    } finally {
+      scriptBusy.value = false
+    }
+  }
+
+  /**
+   * D44：A / B / C 三个交互位统一入口。A、B 点击即以其文案作为本轮用户消息发送；
+   * 采用乐观渲染（发言即上屏），失败标「未送达」，成功后用服务端全量消息覆盖。
+   */
+  async function sendScriptRound(trigger, message) {
+    const text = (message || '').trim()
+    const id = scriptDetail.value?.id || ''
+    const sid = scriptSession.value?.id || ''
+    if (!text || scriptBusy.value || !sid || !id) return false
+    const normalized = ['option_a', 'option_b'].includes(trigger) ? trigger : 'free'
+    scriptBusy.value = true
+    scriptError.value = ''
+    const pendingIndex = scriptMessages.value.length
+    scriptMessages.value = [
+      ...scriptMessages.value,
+      {
+        role: 'user', speaker: '我', avatar: '🙂', content: text, trigger: normalized,
+        round_no: 0, stage_no: scriptSession.value?.stage_no || 0,
+        created_at: new Date().toISOString(), pending: true, failed: false,
+      },
+    ]
+    scriptOptions.value = [] // 生成中全部禁用
+    try {
+      const res = await api.scriptRound(id, { session_id: sid, trigger: normalized, message: text })
+      const data = res.data || {}
+      if (Array.isArray(data.messages)) scriptMessages.value = data.messages
+      else if (data.message) scriptMessages.value.push(data.message)
+      if (data.session) scriptSession.value = data.session
+      syncScriptRound()
+      return true
+    } catch (err) {
+      const item = scriptMessages.value[pendingIndex]
+      if (item && item.pending) { item.pending = false; item.failed = true }
+      scriptError.value = err.message || '本轮发送失败'
+      showNotice(scriptError.value)
+      syncScriptRound()
+      return false
+    } finally {
+      scriptBusy.value = false
+    }
+  }
+
+  async function leaveScript() {
+    const id = scriptDetail.value?.id || ''
+    const sid = scriptSession.value?.id || ''
+    if (id && sid) {
+      try { await api.leaveScript(id, sid) } catch { /* 退出不阻断返回 */ }
+    }
+    scriptView.value = 'list'
+    scriptMessages.value = []
+    scriptSession.value = null
+    scriptOptions.value = []
+    scriptEnding.value = null
+    mobileView.value = 'list'
+    await loadScripts()
+  }
+
+  // ---- 自定义创作 ----
+  function startCreateScript() {
+    scriptEditorMode.value = 'create'
+    scriptEditorDraft.value = emptyScriptDefinition()
+    scriptEditorDirty.value = false
+    scriptView.value = 'editor'
+    mobileView.value = 'content'
+  }
+
+  async function startEditScript(id) {
+    try {
+      const res = await api.getScript(id)
+      const d = res.data || {}
+      if (d.is_builtin) { showNotice('内置剧本不可编辑，可导出后新建副本'); return false }
+      scriptEditorMode.value = 'edit'
+      scriptEditorDraft.value = {
+        title: d.title, genre: d.genre, cover: d.cover, summary: d.summary,
+        author: d.author, difficulty: d.difficulty, player_role: d.player_role,
+        opening: d.opening, gm_prompt: d.gm_prompt,
+        roles: JSON.parse(JSON.stringify(d.roles || [])),
+        stages: JSON.parse(JSON.stringify(d.stages || [])),
+        clues: JSON.parse(JSON.stringify(d.clues || [])),
+        endings: JSON.parse(JSON.stringify(d.endings || [])),
+        sort: d.sort || 0,
+      }
+      scriptDetail.value = d
+      scriptEditorDirty.value = false
+      scriptView.value = 'editor'
+      mobileView.value = 'content'
+      return true
+    } catch (err) {
+      showNotice(err.message || '剧本读取失败')
+      return false
+    }
+  }
+
+  async function saveScriptDraft(definition) {
+    const body = JSON.parse(JSON.stringify(definition || scriptEditorDraft.value || {}))
+    delete body.id; delete body.is_builtin; delete body.created_at; delete body.updated_at
+    delete body.has_history; delete body.session
+    try {
+      const res = scriptEditorMode.value === 'edit' && scriptDetail.value?.id
+        ? await api.updateScript(scriptDetail.value.id, body)
+        : await api.createScript(body)
+      scriptDetail.value = res.data || null
+      scriptEditorDraft.value = body
+      scriptEditorDirty.value = false
+      showNotice('剧本已保存')
+      await loadScripts()
+      return res.data || null
+    } catch (err) {
+      showNotice(err.message || '保存失败，请检查必填项与引用完整性')
+      return null
+    }
+  }
+
+  async function playScriptDraft() {
+    const saved = await saveScriptDraft()
+    if (!saved?.id) return false
+    scriptEditorDirty.value = false
+    return enterScript(saved.id, 'new')
+  }
+
+  // ---- 导入 / 导出 / 删除 ----
+  async function exportScripts(ids = []) {
+    try {
+      const res = await api.exportScripts(ids)
+      return res.data || null
+    } catch (err) {
+      showNotice(err.message || '导出失败')
+      return null
+    }
+  }
+
+  async function importScriptItems(payload) {
+    try {
+      const res = await api.importScripts(payload)
+      const d = res.data || {}
+      showNotice(`导入完成：新建 ${(d.created || []).length} 个${(d.overwritten || []).length ? `，覆盖 ${d.overwritten.length} 个` : ''}`)
+      await loadScripts()
+      return d
+    } catch (err) {
+      showNotice(err.message || '导入失败')
+      return null
+    }
+  }
+
+  async function deleteScriptById(id) {
+    try {
+      const item = scripts.value.find((s) => s.id === id)
+      await api.deleteScript(id)
+      showNotice(`已删除「${item?.title || '剧本'}」`)
+      await loadScripts()
+      return true
+    } catch (err) {
+      showNotice(err.message || '删除失败')
+      return false
+    }
+  }
+
+  /** 离开发现页 / 切换项目时清理剧本杀状态。 */
+  function resetScript() {
+    scriptView.value = 'list'
+    scriptChoiceOpen.value = false
+    scriptImportOpen.value = false
+    scriptManagerOpen.value = false
+    scriptImportItems.value = []
+    scriptEditorDraft.value = null
+    scriptEditorDirty.value = false
+    scriptBusy.value = false
+    scriptMessages.value = []
+    scriptSession.value = null
+    scriptDetail.value = null
+    scriptOptions.value = []
+    scriptEnding.value = null
+    scriptError.value = ''
+  }
+
   // ------------------------------------------------------------ 发送（V1.0 逻辑保留）
   async function send(text) {
     const content = (text || '').trim()
@@ -988,5 +1276,13 @@ export const useAppStore = defineStore('app', () => {
     // V1.6 伴侣能力
     toolsData, querying, toolsBusy, loadTools, toggleTool, saveNetwork,
     removeMemory, removeReminder,
+    // V1.7 发现 · 剧本杀
+    scriptConfig, scripts, scriptDetail, scriptSession, scriptMessages, scriptBusy,
+    scriptView, scriptEditorMode, scriptEditorDraft, scriptEditorDirty,
+    scriptImportOpen, scriptImportItems, scriptImportFileName, scriptManagerOpen,
+    scriptChoiceOpen, scriptPendingId, scriptError, scriptOptions, scriptEnding,
+    loadScriptConfig, loadScripts, openScript, enterScript, sendScriptRound, leaveScript,
+    startCreateScript, startEditScript, saveScriptDraft, playScriptDraft,
+    exportScripts, importScriptItems, deleteScriptById, resetScript,
   }
 })

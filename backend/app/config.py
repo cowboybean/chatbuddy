@@ -45,8 +45,9 @@ def _path(key: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     APP_NAME: str = "chatbuddy"
-    # V1.6（D42）：结束自 V1.4 起多版不改版本号的惯例，与 tag v1.6.0 对齐
-    APP_VERSION: str = "1.6.0"
+    # V1.6（D42）：结束自 V1.4 起多版不改版本号的惯例，与 tag 对齐
+    # V1.7（D50）：APP_VERSION 1.6.0 -> 1.7.0 全链路同步
+    APP_VERSION: str = "1.7.0"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True
@@ -110,6 +111,20 @@ class Settings:
     TOOL_PROMPT_MAX_CHARS: int = 800      # 注入 system_prompt 的锚点 + 清单总长上限
     TOOL_NETWORK_ENABLED: bool = False    # 联网总闸，默认关闭（D41）
 
+    # ---- V1.7 发现 · 剧本杀（T1.75 / D45 / D47 / D49）----
+    SCRIPT_MAX_TOKENS: int = 900          # 每轮 6 项结构化输出的最大生成 token 数
+    SCRIPT_SUMMARY_MESSAGES: int = 12     # 上下文压缩取最近 N 条消息
+    SCRIPT_MAX_STAGE_ROUNDS: int = 8      # 单阶段超轮次强制收敛
+    SCRIPT_MAX_STAGES: int = 8
+    SCRIPT_MAX_ROLES: int = 8
+    SCRIPT_MAX_CLUES: int = 24
+    SCRIPT_MAX_ENDINGS: int = 6
+    SCRIPT_OPTION_COUNT: int = 2          # A / B 固定两项（D44）
+    SCRIPT_MAX_IMPORT_BYTES: int = 262144 # 单个导入文件大小上限 256 KB
+    FALLBACK_NARRATION: str = "场面安静了一瞬，所有人都在等你的下一步。"
+    FALLBACK_OPTION_A: str = "继续追问眼前这个人"
+    FALLBACK_OPTION_B: str = "换个方向，看看别处"
+
     LOG_LEVEL: str = "INFO"
 
     def __post_init__(self) -> None:
@@ -155,6 +170,18 @@ class Settings:
         set_(self, "TOOL_RESULT_MAX_CHARS", max(50, _int("TOOL_RESULT_MAX_CHARS", self.TOOL_RESULT_MAX_CHARS)))
         set_(self, "TOOL_PROMPT_MAX_CHARS", max(200, _int("TOOL_PROMPT_MAX_CHARS", self.TOOL_PROMPT_MAX_CHARS)))
         set_(self, "TOOL_NETWORK_ENABLED", _bool("TOOL_NETWORK_ENABLED", self.TOOL_NETWORK_ENABLED))
+        set_(self, "SCRIPT_MAX_TOKENS", _int("SCRIPT_MAX_TOKENS", self.SCRIPT_MAX_TOKENS))
+        set_(self, "SCRIPT_SUMMARY_MESSAGES", max(1, _int("SCRIPT_SUMMARY_MESSAGES", self.SCRIPT_SUMMARY_MESSAGES)))
+        set_(self, "SCRIPT_MAX_STAGE_ROUNDS", max(1, _int("SCRIPT_MAX_STAGE_ROUNDS", self.SCRIPT_MAX_STAGE_ROUNDS)))
+        set_(self, "SCRIPT_MAX_STAGES", max(1, _int("SCRIPT_MAX_STAGES", self.SCRIPT_MAX_STAGES)))
+        set_(self, "SCRIPT_MAX_ROLES", max(1, _int("SCRIPT_MAX_ROLES", self.SCRIPT_MAX_ROLES)))
+        set_(self, "SCRIPT_MAX_CLUES", max(1, _int("SCRIPT_MAX_CLUES", self.SCRIPT_MAX_CLUES)))
+        set_(self, "SCRIPT_MAX_ENDINGS", max(1, _int("SCRIPT_MAX_ENDINGS", self.SCRIPT_MAX_ENDINGS)))
+        set_(self, "SCRIPT_OPTION_COUNT", max(2, _int("SCRIPT_OPTION_COUNT", self.SCRIPT_OPTION_COUNT)))
+        set_(self, "SCRIPT_MAX_IMPORT_BYTES", max(1024, _int("SCRIPT_MAX_IMPORT_BYTES", self.SCRIPT_MAX_IMPORT_BYTES)))
+        set_(self, "FALLBACK_NARRATION", _env("FALLBACK_NARRATION", self.FALLBACK_NARRATION))
+        set_(self, "FALLBACK_OPTION_A", _env("FALLBACK_OPTION_A", self.FALLBACK_OPTION_A))
+        set_(self, "FALLBACK_OPTION_B", _env("FALLBACK_OPTION_B", self.FALLBACK_OPTION_B))
         set_(self, "LOG_LEVEL", _env("LOG_LEVEL", self.LOG_LEVEL).upper())
 
     def ensure_dirs(self) -> None:

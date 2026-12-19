@@ -255,8 +255,16 @@ async def http_suite(rec: Recorder, base: str) -> None:
             rec.check("⑯ HTTP 后端可达", False, str(exc)[:120])
             return
         status = resp.json().get("data", {})
-        rec.check("⑯ /status version=1.6.0 且 tools_enabled 字段存在",
-                  status.get("version") == "1.6.0" and "tools_enabled" in status,
+        # V1.7（D50）：版本断言通用化为 >= 1.6.0，与 v11 / v12 / v141 同机制。
+        # APP_VERSION 由 1.6.0 推进到 1.7.0 后，精确等值断言会造成「零回退」误报。
+        try:
+            version_tuple = tuple(
+                int(part) for part in str(status.get("version", "0")).split(".")[:3]
+            )
+        except ValueError:
+            version_tuple = (0,)
+        rec.check("⑯ /status version>=1.6.0 且 tools_enabled 字段存在",
+                  version_tuple >= (1, 6, 0) and "tools_enabled" in status,
                   f"version={status.get('version')} tools={status.get('tools_enabled')}")
 
         tools_resp = await client.get("/tools")

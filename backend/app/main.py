@@ -18,6 +18,7 @@ from app.api.v1 import chat as chat_api
 from app.api.v1 import companions as companions_api
 from app.api.v1 import live as live_api
 from app.api.v1 import models as models_api
+from app.api.v1 import script as script_api
 from app.api.v1 import status as status_api
 from app.api.v1 import tools as tools_api
 from app.api.v1 import user as user_api
@@ -30,6 +31,7 @@ from app.model_service import ModelService
 from app.profile.service import CompanionService
 from app.profile.user_service import UserService
 from app.schemas import ErrorCode, fail
+from app.script.service import ScriptService
 from app.session.manager import SessionManager
 from app.state import TaskLock
 from app.tools import build_orchestrator
@@ -63,6 +65,8 @@ async def lifespan(app: FastAPI):
     app.state.live = LiveService(db, app.state.llm, app.state.task_lock)
     # V1.6：工具层编排器（共享 db / llm，锁由 chat.py 全程持有）
     app.state.tools = build_orchestrator(db, app.state.llm)
+    # V1.7：发现 · 剧本杀（共享 db / llm / 全局任务锁）
+    app.state.script = ScriptService(db, app.state.llm, app.state.task_lock)
     app.state.vram_baseline = VramBaseline(lambda: app.state.llm.current_model)
     app.state.turn_counter = 0
 
@@ -86,7 +90,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="chatbuddy API",
-    description="本地 AI 伴侣 H5 应用 · V1.6 伴侣基础能力：工具调用与本地记忆（默认零联网）",
+    description="本地 AI 伴侣 H5 应用 · V1.7 发现 · 剧本杀：预设体验 / 导入 / 自定义创作（默认零联网）",
     version=settings.APP_VERSION,
     lifespan=lifespan,
     docs_url="/docs",
@@ -111,6 +115,7 @@ app.include_router(companions_api.router, prefix=settings.API_PREFIX)
 app.include_router(user_api.router, prefix=settings.API_PREFIX)
 app.include_router(live_api.router, prefix=settings.API_PREFIX)
 app.include_router(tools_api.router, prefix=settings.API_PREFIX)
+app.include_router(script_api.router, prefix=settings.API_PREFIX)
 
 # ---- 静态托管（Vite outDir = ../backend/static） ----
 static_dir = settings.STATIC_DIR

@@ -54,6 +54,11 @@ async def get_status(request: Request) -> ApiResponse:
         payload["tools_enabled"] = tools_on
     except Exception:  # noqa: BLE001 — 状态接口不因工具层异常失败
         payload["tools_enabled"] = False
+    # V1.7：剧本杀入口可用标记（只读，不暴露剧本内容）
+    try:
+        payload["script_enabled"] = hasattr(request.app.state, "script")
+    except Exception:  # noqa: BLE001 — 状态接口不因扩展读取失败
+        payload["script_enabled"] = False
     # V1.1 扩展：返回当前默认伴侣信息（V1.0 字段全部保留）
     try:
         default = await request.app.state.companions.get_default_profile()

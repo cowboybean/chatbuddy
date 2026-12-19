@@ -1,0 +1,171 @@
+{
+  "base": "http://127.0.0.1:8123/api/v1",
+  "timestamp": "2026-12-19 10:31:39",
+  "results": [
+    {
+      "item": "GET /status 返回默认伴侣信息（V1.1 扩展）",
+      "pass": true,
+      "detail": "version=1.7.0 default=小伴"
+    },
+    {
+      "item": "V1.0 旧库迁移出默认伴侣（DoD ⑧）",
+      "pass": true,
+      "detail": "count=1"
+    },
+    {
+      "item": "内置性格预设 8 个且保留 V1.0 四个 id",
+      "pass": true,
+      "detail": "count=8 builtin=8"
+    },
+    {
+      "item": "V1.0 GET /personas 由表驱动且兼容",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "item": "默认伴侣性别为保密且 prompt 不含性别锚点（V1.1.1）",
+      "pass": true,
+      "detail": "gender=保密"
+    },
+    {
+      "item": "附近的人每次随机 3 个且同批不重复（DoD ⑤ / D3）",
+      "pass": true,
+      "detail": "ids=['pc_01', 'pc_05', 'pc_02']"
+    },
+    {
+      "item": "附近的人二次请求仍返回 3 个",
+      "pass": true,
+      "detail": "ids=['pc_07', 'pc_14', 'pc_03']"
+    },
+    {
+      "item": "附近的人卡片带合法性别枚举（V1.1.1）",
+      "pass": true,
+      "detail": "genders=['女', '女', '女']"
+    },
+    {
+      "item": "一键添加预置伴侣（source=preset / preset_id）",
+      "pass": true,
+      "detail": "id=prof_dc4b3b1425574b02922f6837 name=林小满"
+    },
+    {
+      "item": "重复添加同一预置伴侣幂等去重",
+      "pass": true,
+      "detail": "already_added=True"
+    },
+    {
+      "item": "一键添加预置伴侣带出种子性别（V1.1.1）",
+      "pass": true,
+      "detail": "gender=女 seed=女"
+    },
+    {
+      "item": "POST /profiles 全字段创建（DoD ④ / D4）",
+      "pass": true,
+      "detail": "id=prof_869f18df0af1463fa559e23c relations=['朋友', '同学']"
+    },
+    {
+      "item": "档案编译进 system_prompt（D4）",
+      "pass": true,
+      "detail": "prompt_len=239"
+    },
+    {
+      "item": "性别写入档案且编译进 system_prompt（V1.1.1 D4）",
+      "pass": true,
+      "detail": "gender=女"
+    },
+    {
+      "item": "梦境字段 impression 已预留（DoD ⑨）",
+      "pass": true,
+      "detail": "impression=喜欢把话说清楚"
+    },
+    {
+      "item": "POST /session/create 绑定 profile_id（DoD ⑦）",
+      "pass": true,
+      "detail": "session=sess_2a0b705180974112a1f3f2e0 profile={'id': 'prof_869f18df0af1463fa559e23c', 'name': '阿澈', 'avatar': '🌊'}"
+    },
+    {
+      "item": "全局默认配置读写生效（DoD ⑦）",
+      "pass": true,
+      "detail": "effective={'context_rounds': 20, 'max_chars': 12000, 'temperature': 0.7, 'top_p': 0.9, 'max_tokens': 512, 'stream_enabled': True, 'profile_id': None}"
+    },
+    {
+      "item": "会话覆盖优先于全局默认（DoD ⑦ / F）",
+      "pass": true,
+      "detail": "effective={'context_rounds': 8, 'max_chars': 12000, 'temperature': 0.3, 'top_p': 0.9, 'max_tokens': 512, 'stream_enabled': True, 'profile_id': None}"
+    },
+    {
+      "item": "对话参数透传后 SSE 主路径仍正常（Q1 / D6）",
+      "pass": true,
+      "detail": "context={'used_turns': 0, 'estimated_chars': 251, 'estimated_tokens': 157, 'truncated': False, 'max_turns': 8, 'max_chars': 12000, 'num_ctx': 4096, 'history_count': 0}"
+    },
+    {
+      "item": "对话后 impression 不被自动改写（DoD ⑨ 边界）",
+      "pass": true,
+      "detail": "impression=喜欢把话说清楚"
+    },
+    {
+      "item": "PUT /profiles 全字段可编辑且重启前可查（DoD ⑥）",
+      "pass": true,
+      "detail": "alias=澈澈 affinity=88"
+    },
+    {
+      "item": "档案编辑即时同步到绑定会话（D4 多轮一致）",
+      "pass": true,
+      "detail": "prompt_tail=8/100（仅影响语气亲疏，不要主动提起数值）。\n请始终保持以上身份与设定贯穿整段对话，不主动声明自己是 AI 或模型。"
+    },
+    {
+      "item": "性别改为保密后会话 prompt 移除性别锚点（V1.1.1）",
+      "pass": true,
+      "detail": "gender=保密"
+    },
+    {
+      "item": "GET /sessions 三栏会话列表含伴侣信息",
+      "pass": true,
+      "detail": "count=2"
+    },
+    {
+      "item": "性格预设新增与编辑",
+      "pass": true,
+      "detail": "id=pp_b043f72c964840cda884aed3"
+    },
+    {
+      "item": "自定义预设可删除",
+      "pass": true,
+      "detail": "code=0"
+    },
+    {
+      "item": "内置预设禁止删除",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "恢复默认预设",
+      "pass": true,
+      "detail": "count=8"
+    },
+    {
+      "item": "默认伴侣不可删除",
+      "pass": true,
+      "detail": "code=1002"
+    },
+    {
+      "item": "删除伴侣后其会话与消息一并删除（2026-11-30 口径，消息不保留）",
+      "pass": true,
+      "detail": "deleted_sessions=1 deleted_messages=2 old_code=1004"
+    },
+    {
+      "item": "被删伴侣的消息不再出现在默认伴侣会话",
+      "pass": true,
+      "detail": "messages=52"
+    },
+    {
+      "item": "V1.0 /chat 兜底与统一错误码保持（D6）",
+      "pass": true,
+      "detail": "chat=0 invalid=1002"
+    }
+  ],
+  "passed": 32,
+  "total": 32,
+  "all_pass": true,
+  "sample_profile_id": "prof_dc4b3b1425574b02922f6837",
+  "sample_session_id": "sess_673232a2115f4b5c885c178e"
+}

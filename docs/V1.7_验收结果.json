@@ -1,0 +1,249 @@
+{
+  "version": "V1.7",
+  "base": "http://127.0.0.1:8123/api/v1",
+  "results": [
+    {
+      "item": "① migrate_v17 幂等建表（EXPECTED_TABLES 15 -> 18）",
+      "pass": true,
+      "detail": "tables=18"
+    },
+    {
+      "item": "② 内置剧本恰好 1 个且 id / is_builtin 正确",
+      "pass": true,
+      "detail": "id=script_builtin_rainynight"
+    },
+    {
+      "item": "③ 《雨夜来信》内容完整（5 角色 / 4 阶段 / 6 线索 / 3 结局）",
+      "pass": true,
+      "detail": "opening=374 gm=916"
+    },
+    {
+      "item": "④ 阶段与线索双向引用一致",
+      "pass": true,
+      "detail": "stage_clue_ids=[['c1', 'c2'], ['c3', 'c4'], ['c5', 'c6'], []]"
+    },
+    {
+      "item": "⑤ chatbuddy.script/v1 定义清洗通过且字段齐全",
+      "pass": true,
+      "detail": "title=雨夜来信"
+    },
+    {
+      "item": "⑥ 定义 <-> 数据库行往返一致（content 只含定义六项）",
+      "pass": true,
+      "detail": "content_keys=['clues', 'endings', 'gm_prompt', 'opening', 'roles', 'stages']"
+    },
+    {
+      "item": "⑦ 导入文件 schema 精确匹配并逐条返回策略",
+      "pass": true,
+      "detail": "count=1"
+    },
+    {
+      "item": "⑧ 导入校验拒绝 7 类非法输入（schema / 必填 / 引用完整性）",
+      "pass": true,
+      "detail": "7/7"
+    },
+    {
+      "item": "⑨ 文件大小与数量上限生效",
+      "pass": true,
+      "detail": "size=True count=True"
+    },
+    {
+      "item": "⑩ 导出只含定义（不含 id / 内置标记 / 时间戳 / 游玩记录）",
+      "pass": true,
+      "detail": "keys=['author', 'clues', 'cover', 'difficulty', 'endings', 'genre', 'gm_prompt', 'opening', 'player_role', 'roles', 'sort', 'stages', 'summary', 'title']"
+    },
+    {
+      "item": "⑪ 四级兜底解析（JSON / fenced / 中文标签 / 整段）",
+      "pass": true,
+      "detail": "雨, 灯灭了, 门开了。, 整段普通文本回复"
+    },
+    {
+      "item": "⑫ A/B 恒 2 项且 option_id 为 a / b，结局块可解析",
+      "pass": true,
+      "detail": "options=['a', 'b']"
+    },
+    {
+      "item": "⑬ 非法 stage_advance 归一为 stay",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "⑭ stay 不越级且阶段轮次递增",
+      "pass": true,
+      "detail": "stage=s1"
+    },
+    {
+      "item": "⑮ next 只推进到相邻的下一阶段",
+      "pass": true,
+      "detail": "stage=s2"
+    },
+    {
+      "item": "⑯ 非最后阶段不允许直接落结局",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "⑰ 最后阶段命中 ending 返回结局块并置 finished",
+      "pass": true,
+      "detail": "ending=雨停之前"
+    },
+    {
+      "item": "⑱ 单阶段超 max_rounds 强制收敛到 next",
+      "pass": true,
+      "detail": "forced=max_rounds"
+    },
+    {
+      "item": "⑲ 最后阶段超轮次按线索量收敛到结局",
+      "pass": true,
+      "detail": "ending=e3"
+    },
+    {
+      "item": "⑳ 线索过滤：只接受当前阶段且未发放的线索",
+      "pass": true,
+      "detail": "updates=[]"
+    },
+    {
+      "item": "㉑ 本阶段新线索并入 clues_found",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㉒ 新建自定义剧本同名自动加「· N」后缀",
+      "pass": true,
+      "detail": "title=雨夜来信 · 2"
+    },
+    {
+      "item": "㉓ 导入 create 生成新剧本",
+      "pass": true,
+      "detail": "created=['script_user_cdc2cc82c4']"
+    },
+    {
+      "item": "㉔ 导入 overwrite 覆盖目标且清其游玩记录",
+      "pass": true,
+      "detail": "overwritten=['script_user_cdc2cc82c4']"
+    },
+    {
+      "item": "㉕ 内置剧本不可覆盖（跳过而非报错）",
+      "pass": true,
+      "detail": "skipped=[{'title': '雨夜来信', 'reason': '内置剧本不可覆盖'}]"
+    },
+    {
+      "item": "㉖ 内置剧本不可编辑 / 不可删除（沿用 1002）",
+      "pass": true,
+      "detail": "edit=True delete=True"
+    },
+    {
+      "item": "㉗ enter(new) 开场旁白 + 首轮 6 项结构 + A/B 选项",
+      "pass": true,
+      "detail": "messages=2 options=2"
+    },
+    {
+      "item": "㉘ A/B/C 三种 trigger 正确落库（option_a / option_b / free）",
+      "pass": true,
+      "detail": "triggers=['option_a', 'option_b', 'free']"
+    },
+    {
+      "item": "㉙ 用户消息与旁白轮成对落库，trigger 可回放",
+      "pass": true,
+      "detail": "messages=8"
+    },
+    {
+      "item": "㉚ 每轮 payload 均含完整 6 项且 A/B 恒有内容",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㉛ enter(resume) 沿用会话与全部历史",
+      "pass": true,
+      "detail": "messages=8"
+    },
+    {
+      "item": "㉜ leave 关闭会话但保留消息",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㉝ 非法 trigger / 参数沿用 1002",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㉞ 删除自定义剧本连带清 sessions / messages",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㉟ /status version=1.7.0 且 script_enabled 只读字段存在",
+      "pass": true,
+      "detail": "version=1.7.0 script_enabled=True"
+    },
+    {
+      "item": "㊱ GET /script/config 返回 chatbuddy.script/v1 与上限",
+      "pass": true,
+      "detail": "schema=chatbuddy.script/v1"
+    },
+    {
+      "item": "㊲ GET /script/scripts 含内置剧本与存档 / 会话概要字段",
+      "pass": true,
+      "detail": "count=2"
+    },
+    {
+      "item": "㊳ GET /script/scripts/{id} 返回完整定义",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊴ 导出 -> 导入闭环（create 策略）",
+      "pass": true,
+      "detail": "created=['script_user_bc9be58dac']"
+    },
+    {
+      "item": "㊵ POST enter 返回开场旁白与首轮 A/B",
+      "pass": true,
+      "detail": "messages=2"
+    },
+    {
+      "item": "㊶ POST round 的 A / C 两条链路与 trigger 落库",
+      "pass": true,
+      "detail": "messages=6"
+    },
+    {
+      "item": "㊷ GET messages 与 round 返回一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊸ POST leave 关闭会话保留消息",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊹ PUT 编辑自定义剧本可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊺ 内置编辑 / 删除返回 1002（沿用既有错误码）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊻ DELETE 自定义剧本可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊼ 既有 /status /live/config /chat 等接口不受影响",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "item": "㊽ 结束后全局锁释放回 idle（423 / 1001 语义不变）",
+      "pass": true,
+      "detail": "status=idle"
+    }
+  ],
+  "passed": 48,
+  "total": 48,
+  "all_pass": true
+}

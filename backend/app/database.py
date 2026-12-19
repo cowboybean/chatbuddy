@@ -253,6 +253,64 @@ CREATE TABLE IF NOT EXISTS reminders (
     done_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(due_at, status);
+
+-- ============================================================ V1.7（T1.73 / D43）发现 · 剧本杀
+-- 剧本定义：一行一个剧本；content 存整份 chatbuddy.script/v1 结构化定义（JSON），
+-- 与导入 / 导出 / 创作编辑器格式一一映射，只含定义不含游玩记录。
+CREATE TABLE IF NOT EXISTS script_scripts (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    genre       TEXT NOT NULL DEFAULT '',
+    cover       TEXT NOT NULL DEFAULT '🎭',
+    summary     TEXT NOT NULL DEFAULT '',
+    author      TEXT NOT NULL DEFAULT '',
+    difficulty  TEXT NOT NULL DEFAULT '入门',
+    player_role TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL DEFAULT '{}',
+    is_builtin  INTEGER NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL DEFAULT 'active',
+    sort        INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_script_scripts_sort ON script_scripts(is_builtin DESC, sort ASC);
+
+-- 一次游玩会话：阶段状态机 / 线索册 / 结局的落库位置
+CREATE TABLE IF NOT EXISTS script_sessions (
+    id               TEXT PRIMARY KEY,
+    script_id        TEXT NOT NULL REFERENCES script_scripts(id) ON DELETE CASCADE,
+    status           TEXT NOT NULL DEFAULT 'active',  -- active | closed | finished
+    mode             TEXT NOT NULL DEFAULT 'new',     -- new | resume
+    current_stage_id TEXT NOT NULL DEFAULT '',
+    stage_round      INTEGER NOT NULL DEFAULT 0,
+    round_count      INTEGER NOT NULL DEFAULT 0,
+    clues_found      TEXT NOT NULL DEFAULT '[]',
+    flags            TEXT NOT NULL DEFAULT '{}',
+    ending_id        TEXT NOT NULL DEFAULT '',
+    last_round_at    TEXT,
+    created_at       TEXT NOT NULL,
+    closed_at        TEXT,
+    updated_at       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_script_sessions_script ON script_sessions(script_id, created_at DESC);
+
+-- 剧本杀对话消息：user（A/B 选项或自由输入）/ narrator（旁白）/ npc（对白）/ system
+-- payload 为 JSON：每轮 6 项结构 {narration,dialogues,options,clue_updates,stage_advance,ending}
+CREATE TABLE IF NOT EXISTS script_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  TEXT NOT NULL REFERENCES script_sessions(id) ON DELETE CASCADE,
+    script_id   TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('user','narrator','npc','system')),
+    speaker     TEXT NOT NULL DEFAULT '',
+    avatar      TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL DEFAULT '',
+    payload     TEXT,
+    trigger     TEXT NOT NULL DEFAULT 'enter',  -- enter | option_a | option_b | free | stage | ending
+    stage_no    INTEGER NOT NULL DEFAULT 0,
+    round_no    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_script_messages_session ON script_messages(session_id, id);
 """
 
 EXPECTED_TABLES = (
@@ -272,6 +330,10 @@ EXPECTED_TABLES = (
     # V1.6（T1.69）：业务表 9 -> 11
     "memories",
     "reminders",
+    # V1.7（T1.73）：业务表 15 -> 18
+    "script_scripts",
+    "script_sessions",
+    "script_messages",
 )
 
 
@@ -331,7 +393,7 @@ class Database:
 
         # V1.1 幂等迁移（建种子 / 归并旧会话 / 建全局配置行）
         # gender_added 仅首次增列为 True：种子性别回填后，再把已添加伴侣按 preset_id 回填一次
-        from app.profile.migration import migrate_v11, migrate_v12, migrate_v14, migrate_v16
+        from app.profile.migration import migrate_v11, migrate_v12, migrate_v14, migrate_v16, migrate_v17
 
         await migrate_v11(self, gender_added=gender_added)
         # V1.2 幂等迁移：用户档案默认行 + 首启一次性迁移昵称
@@ -341,6 +403,8 @@ class Database:
         # V1.6 幂等迁移：memories / reminders 两表（CREATE TABLE IF NOT EXISTS 已覆盖建表，
         # 此处做存在性校验与幂等断言，V1.0 旧库免手工迁移）
         await migrate_v16(self)
+        # V1.7 幂等迁移：三表就绪校验 + 内置剧本《雨夜来信》种子
+        await migrate_v17(self)
         logger.info(f"[db] schema ready: {', '.join(EXPECTED_TABLES)}")
 
     async def fetch_all(self, sql: str, params: Iterable[Any] = ()) -> list[dict[str, Any]]:

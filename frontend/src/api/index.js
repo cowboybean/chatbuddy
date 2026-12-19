@@ -366,4 +366,69 @@ export function deleteReminder(id) {
   return http.delete(`/tools/reminders/${encodeURIComponent(id)}`)
 }
 
+// ---------------------------------------------------------------- V1.7 发现 · 剧本杀
+/** GET /api/v1/script/config —— 格式说明与数量 / 长度上限 */
+export function scriptConfig() {
+  return http.get('/script/config')
+}
+
+/** GET /api/v1/script/scripts —— 剧本列表（内置标记 / 存档标记 / 会话概要） */
+export function listScripts() {
+  return http.get('/script/scripts')
+}
+
+/** GET /api/v1/script/scripts/{id} —— 剧本详情（完整定义） */
+export function getScript(id) {
+  return http.get(`/script/scripts/${encodeURIComponent(id)}`)
+}
+
+/** POST /api/v1/script/scripts —— 新建自定义剧本 */
+export function createScript(payload) {
+  return http.post('/script/scripts', payload)
+}
+
+/** PUT /api/v1/script/scripts/{id} —— 编辑自定义剧本（内置拒绝 1002） */
+export function updateScript(id, payload) {
+  return http.put(`/script/scripts/${encodeURIComponent(id)}`, payload)
+}
+
+/** DELETE /api/v1/script/scripts/{id} —— 删除自定义剧本 */
+export function deleteScript(id) {
+  return http.delete(`/script/scripts/${encodeURIComponent(id)}`)
+}
+
+/** GET /api/v1/script/scripts/export?ids= —— 导出 chatbuddy.script/v1（留空导出全部） */
+export function exportScripts(ids = []) {
+  return http.get('/script/scripts/export', {
+    params: { ids: (ids || []).join(',') },
+  })
+}
+
+/** POST /api/v1/script/scripts/import —— 导入（整体文件，逐条 mode / target_id） */
+export function importScripts(payload) {
+  return http.post('/script/scripts/import', payload)
+}
+
+/** POST /api/v1/script/scripts/{id}/enter —— 进入：new | resume */
+export function enterScript(id, mode = 'new') {
+  return http.post(`/script/scripts/${encodeURIComponent(id)}/enter`, { mode }, { timeout: 300000 })
+}
+
+/** POST /api/v1/script/scripts/{id}/round —— 下一轮：option_a | option_b | free */
+export function scriptRound(id, payload) {
+  return http.post(`/script/scripts/${encodeURIComponent(id)}/round`, payload, { timeout: 300000 })
+}
+
+/** GET /api/v1/script/scripts/{id}/messages?session_id= —— 当前会话历史 */
+export function scriptMessages(id, sessionId, limit = 200) {
+  return http.get(`/script/scripts/${encodeURIComponent(id)}/messages`, {
+    params: { session_id: sessionId, limit },
+  })
+}
+
+/** POST /api/v1/script/scripts/{id}/leave —— 退出（关闭会话、保留消息） */
+export function leaveScript(id, sessionId) {
+  return http.post(`/script/scripts/${encodeURIComponent(id)}/leave`, { session_id: sessionId })
+}
+
 export default http

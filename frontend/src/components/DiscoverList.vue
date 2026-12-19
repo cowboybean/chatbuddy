@@ -10,6 +10,7 @@ import Icon from './Icon.vue'
 const store = useAppStore()
 const items = [
   { id: 'live', label: '直播', icon: 'live', color: '#fa5151' },
+  { id: 'script', label: '剧本杀', icon: 'script', color: '#8b5cf6' },
   { id: 'moments', label: '朋友圈', icon: 'moments', color: '#3b82f6' },
 ]
 </script>
@@ -34,6 +35,6 @@ const items = [
         <span class="discover-item-label">{{ item.label }}</span>
       </button>
     </div>
-    <div class="discover-list-foot">直播已开放；朋友圈功能开发中，当前为占位页面</div>
+    <div class="discover-list-foot">直播与剧本杀已开放；朋友圈功能开发中，当前为占位页面</div>
   </div>
 </template>

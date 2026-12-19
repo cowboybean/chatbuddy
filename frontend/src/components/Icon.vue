@@ -120,6 +120,12 @@ const props = defineProps({
       <circle cx="12" cy="12" r="2.9" />
       <path d="M12 3.5v5.6M12 14.9v5.6M3.5 12h5.6M14.9 12h5.6" />
     </template>
+    <!-- T1.76：发现页剧本杀入口（剧本册 + 面具星标） -->
+    <template v-else-if="name === 'script'">
+      <path d="M6 3.5h9a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2Z" />
+      <path d="M8 8h7M8 12h7M8 16h4" />
+      <path d="m16.5 9 .6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6.6-1.6Z" fill="currentColor" stroke="none" />
+    </template>
     <template v-else>
       <circle cx="12" cy="12" r="8.5" />
     </template>
