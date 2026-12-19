@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8123/api/v1",
-  "timestamp": "2026-12-19 10:31:39",
+  "timestamp": "2026-12-19 14:04:27",
   "results": [
     {
       "item": "GET /status 返回默认伴侣信息（V1.1 扩展）",
@@ -30,22 +30,22 @@
     {
       "item": "附近的人每次随机 3 个且同批不重复（DoD ⑤ / D3）",
       "pass": true,
-      "detail": "ids=['pc_01', 'pc_05', 'pc_02']"
+      "detail": "ids=['pc_08', 'pc_02', 'pc_12']"
     },
     {
       "item": "附近的人二次请求仍返回 3 个",
       "pass": true,
-      "detail": "ids=['pc_07', 'pc_14', 'pc_03']"
+      "detail": "ids=['pc_11', 'pc_10', 'pc_13']"
     },
     {
       "item": "附近的人卡片带合法性别枚举（V1.1.1）",
       "pass": true,
-      "detail": "genders=['女', '女', '女']"
+      "detail": "genders=['女', '女', '保密']"
     },
     {
       "item": "一键添加预置伴侣（source=preset / preset_id）",
       "pass": true,
-      "detail": "id=prof_dc4b3b1425574b02922f6837 name=林小满"
+      "detail": "id=prof_581e8badd08a4fd484692182 name=唐梨"
     },
     {
       "item": "重复添加同一预置伴侣幂等去重",
@@ -60,7 +60,7 @@
     {
       "item": "POST /profiles 全字段创建（DoD ④ / D4）",
       "pass": true,
-      "detail": "id=prof_869f18df0af1463fa559e23c relations=['朋友', '同学']"
+      "detail": "id=prof_5b5ec58830794eadb3da1089 relations=['朋友', '同学']"
     },
     {
       "item": "档案编译进 system_prompt（D4）",
@@ -80,7 +80,7 @@
     {
       "item": "POST /session/create 绑定 profile_id（DoD ⑦）",
       "pass": true,
-      "detail": "session=sess_2a0b705180974112a1f3f2e0 profile={'id': 'prof_869f18df0af1463fa559e23c', 'name': '阿澈', 'avatar': '🌊'}"
+      "detail": "session=sess_ccf1acd05b0c478cbe62c736 profile={'id': 'prof_5b5ec58830794eadb3da1089', 'name': '阿澈', 'avatar': '🌊'}"
     },
     {
       "item": "全局默认配置读写生效（DoD ⑦）",
@@ -125,7 +125,7 @@
     {
       "item": "性格预设新增与编辑",
       "pass": true,
-      "detail": "id=pp_b043f72c964840cda884aed3"
+      "detail": "id=pp_6daf32cdef8344ff9304f79e"
     },
     {
       "item": "自定义预设可删除",
@@ -166,6 +166,6 @@
   "passed": 32,
   "total": 32,
   "all_pass": true,
-  "sample_profile_id": "prof_dc4b3b1425574b02922f6837",
-  "sample_session_id": "sess_673232a2115f4b5c885c178e"
+  "sample_profile_id": "prof_581e8badd08a4fd484692182",
+  "sample_session_id": "sess_10726840fda347fa9f4dbc05"
 }

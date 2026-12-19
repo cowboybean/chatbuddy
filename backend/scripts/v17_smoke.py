@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -40,7 +41,14 @@ from app.script.format import (  # noqa: E402
     script_columns,
 )
 from app.script.seeds import BUILTIN_SCRIPT, BUILTIN_SCRIPT_ID  # noqa: E402
-from app.script.service import ScriptService, parse_script_round_payload  # noqa: E402
+from app.script.service import (  # noqa: E402
+    ScriptService,
+    _bracket_stage_directions,
+    _looks_like_json_noise,
+    _normalize_avatar,
+    _normalize_display_text,
+    parse_script_round_payload,
+)
 from app.state import TaskLock  # noqa: E402
 from app.utils.exceptions import BadRequestError  # noqa: E402
 
@@ -228,6 +236,154 @@ async def local_suite(rec: Recorder) -> None:
               f"options={[o['option_id'] for o in p['options']]}")
     rec.check("⑬ 非法 stage_advance 归一为 stay",
               parse_script_round_payload('{"stage_advance":"jump:s4"}')["stage_advance"] == "stay")
+
+    # ---- V1.7.0 补丁：截断 JSON 不得把语法字符当旁白 ----
+    truncated_cases = [
+        '{\n  "narration": "林砚秋用袖口擦掉门框上的雨水，声音低沉而克制：「雨夜里，有人的脚步是比雨声更轻的。」周叙',
+        '{\n  "narration": "你走向壁炉旁的书',
+        '```json\n{"narration": "灯灭了，',
+        '{"narration": "雨", "options": [{"option_id": "a", "text": "追问信封"}',
+    ]
+    ok = True
+    details = []
+    for raw in truncated_cases:
+        p = parse_script_round_payload(raw)
+        bad = re.search(r'["\'](?:narration|options|text|option_id)["\']\s*:|\{|\}|```', p["narration"])
+        ok &= bad is None and bool(p["narration"]) and len(p["options"]) == 2
+        details.append(p["narration"][:12])
+    rec.check("⑬bis 截断 JSON 兜底不泄漏语法字符且 A/B 恒 2 项", ok, ", ".join(details))
+
+    # 历史消息读取时清洗已落库的脏 content / payload.narration
+    svc_clean = ScriptService(db, FakeLLM(), TaskLock())
+    dirty = '{\n  "narration": "林砚秋用袖口擦掉门框上的雨水'
+    msg = await svc_clean._message_dict({
+        "id": 1, "role": "narrator", "speaker": "旁白", "avatar": "",
+        "content": dirty, "payload": json.dumps({"narration": dirty, "options": []}),
+        "trigger": "enter", "stage_no": 1, "round_no": 1, "created_at": "",
+    })
+    rec.check("⑬ter 历史脏消息读取时清洗 JSON 前缀",
+              not _looks_like_json_noise(msg["content"])
+              and not _looks_like_json_noise(msg["payload"]["narration"]),
+              f"content={msg['content'][:16]}")
+
+    # ---- V1.7.0 补丁：标点规范 / 英文单引号删除 / 对白数组展开 ----
+    bad_chars = re.compile(r"['\"`\[\]{}]")
+    array_raw = (
+        '{"narration":"雨声回荡。","dialogues":['
+        '{"speaker":"林砚秋","content":["这封不是今晚邮差送的。","邮戳印着明天。"]},'
+        '{"speaker":"周叙白","content":["你准备先看信封，还是先看登记簿？"]}],'
+        '"options":[{"option_id":"a","text":"打开门房登记簿"},'
+        '{"option_id":"b","text":"先问温窈昨夜行踪"}],'
+        '"clue_updates":["c1"],"stage_advance":"stay","ending":{}}'
+    )
+    ap = parse_script_round_payload(array_raw)
+    texts = [ap["narration"]] + [d["content"] for d in ap["dialogues"]] \
+        + [o["text"] for o in ap["options"]]
+    rec.check("⑬quater 对白数组展开成多条且全部字段无英文引号 / 列表字面量",
+              len(ap["dialogues"]) == 3 and all(t and not bad_chars.search(t) for t in texts),
+              f"dialogues={[d['content'] for d in ap['dialogues']]}")
+    norm = _normalize_display_text("['他说：\'别开门\'，又说\"快走\"。。']")
+    rec.check("⑬quin 列表字面量还原、全部引号删除与重复标点规范",
+              norm == "他说：别开门，又说快走。"
+              and _normalize_display_text("林砚秋说：「信是今晚的题眼。」")
+              == "林砚秋说：信是今晚的题眼。",
+              f"norm={norm}")
+
+    # 历史 payload 内的对白 / 选项同样按展示层规范清洗
+    dirty_payload = {
+        "narration": "雨声回荡。",
+        "dialogues": [{"speaker": "林砚秋", "content": "['旧对白一', '旧对白二']"}],
+        "options": [{"option_id": "a", "text": "['追问信封']"}],
+        "ending": {"title": "['终局']", "narration": "雨停了。"},
+    }
+    msg2 = await svc_clean._message_dict({
+        "id": 2, "role": "narrator", "speaker": "旁白", "avatar": "",
+        "content": "['旧旁白']",
+        "payload": json.dumps(dirty_payload, ensure_ascii=False),
+        "trigger": "enter", "stage_no": 1, "round_no": 1, "created_at": "",
+    })
+    pl = msg2["payload"]
+    rec.check("⑬sex 历史 payload 对白 / 选项 / 结局读取时无引号与字面量",
+              not bad_chars.search(msg2["content"])
+              and not bad_chars.search(pl["dialogues"][0]["content"])
+              and not bad_chars.search(pl["options"][0]["text"])
+              and not bad_chars.search(pl["ending"]["title"]),
+              f"dialogue={pl['dialogues'][0]['content']!r}")
+
+    # ---- V1.7.0 补丁：台词不带引号 / 动作表情内心描写用（）括起 ----
+    all_quotes = re.compile(r"['\"`\[\]{}「」『』]")
+    no_quote = _normalize_display_text("「登记簿上多了一个名字。」『别开门』")
+    rec.check("⑬sept 台词全部引号符号删除且文字保留",
+              no_quote == "登记簿上多了一个名字。别开门" and not all_quotes.search(no_quote),
+              f"no_quote={no_quote}")
+    bracketed = [
+        _bracket_stage_directions(_normalize_display_text(x))
+        for x in ("(低头，指尖摩挲袖口)沈家宅邸，向来是客人先到了才点灯。",
+                  "*皱眉，压低声音*你先别急着下结论。",
+                  "[低头]别开门。",
+                  "（低头）别开门。",
+                  "他微微低头，声音平稳：沈家宅邸，向来是客人先到了才点灯。")
+    ]
+    rec.check("⑬oct 动作 / 表情 / 内心描写统一用（）且已有括号不重复",
+              all(b.startswith("（") and "）" in b and b.count("（") == 1
+                  and not all_quotes.search(b) for b in bracketed),
+              f"bracketed={bracketed}")
+    mixed = parse_script_round_payload(
+        '{"narration":"他微微低头，声音平稳：「沈家宅邸，向来是客人先到了才点灯。」",'
+        '"dialogues":[{"speaker":"林砚秋","content":"「登记簿上多了一个名字。」"},'
+        '{"speaker":"周叙白","content":"(看了一眼)「巧了，我口袋里这支笔。」"}],'
+        '"options":[{"option_id":"a","text":"「打开门房登记簿」"}],'
+        '"clue_updates":["c1"],"stage_advance":"stay","ending":{}}'
+    )
+    fields = [mixed["narration"]] + [x["content"] for x in mixed["dialogues"]] \
+        + [o["text"] for o in mixed["options"]]
+    rec.check("⑬nov 六项解析后台词无引号、描写带括号、A/B 恒 2 项",
+              len(mixed["options"]) == 2 and all(not all_quotes.search(f) for f in fields)
+              and mixed["narration"].startswith("（")
+              and mixed["dialogues"][1]["content"].startswith("（"),
+              f"narration={mixed['narration']}")
+
+    # ---- V1.7.0 补丁：NPC 头像只显示 emoji，拒绝模型编造的路径 / 文件名 ----
+    roles = BUILTIN_SCRIPT["roles"]
+    avatar_raw = (
+        '{"narration":"雨声回荡。","dialogues":['
+        '{"speaker":"林砚秋","avatar":"/c/avata","content":"（低头）门房登记簿还在。"},'
+        '{"speaker":"周叙白","avatar":"https://x/avatar.png","content":"我八点四十五到的。"},'
+        '{"speaker":"温窈","avatar":"🌂","content":"我去过休息室。"}],'
+        '"options":[{"option_id":"a","text":"取登记簿"},{"option_id":"b","text":"追问周叙白"}],'
+        '"stage_advance":"stay","ending":{}}'
+    )
+    av = parse_script_round_payload(avatar_raw, roles)
+    avatars = [d["avatar"] for d in av["dialogues"]]
+    rec.check("⑬dec 非法 avatar 按角色表恢复自带 emoji，无路径 / URL / 文本",
+              avatars == ["🎩", "🕯️", "🌂"]
+              and all(not re.search(r"[A-Za-z0-9/\\._:]", a) for a in avatars),
+              f"avatars={avatars}")
+    hist = await svc_clean._message_dict({
+        "id": 3, "role": "npc", "speaker": "林砚秋", "avatar": "/c/avata",
+        "content": "（低头）门房登记簿还在。",
+        "payload": json.dumps({"dialogues": [{"speaker": "林砚秋", "avatar": "/c/avata",
+                                              "content": "（低头）门房登记簿还在。"}]},
+                              ensure_ascii=False),
+        "trigger": "enter", "stage_no": 1, "round_no": 1, "created_at": "",
+    }, roles)
+    rec.check("⑬undec 历史脏头像读取时恢复角色 emoji",
+              hist["avatar"] == "🎩" and hist["payload"]["dialogues"][0]["avatar"] == "🎩",
+              f"avatar={hist['avatar']}")
+    rec.check("⑬duodec 未知说话人的脏头像兜底为 🎭",
+              _normalize_avatar("/c/avata", roles, "陌生人") == "🎭")
+
+    script_blob = json.dumps(BUILTIN_SCRIPT, ensure_ascii=False)
+    rec.check("⑬dec 内置剧本《雨夜来信》正文无任何引号",
+              not re.search(r"[「」『』]", script_blob),
+              f"opening={BUILTIN_SCRIPT['opening'][:24]}")
+    sysp = svc_clean._system_prompt(
+        {"title": "雨夜来信", "genre": "悬疑", "player_role": "记录人"},
+        content_of(rows[0]),
+    )
+    rec.check("⑬undec system prompt 约束台词无引号、描写用括号",
+              "不加任何引号" in sysp and "中文全角括号（）" in sysp
+              and "台词一律用中文引号" not in sysp)
 
     # ---- 状态机 ----
     svc = ScriptService(db, FakeLLM(), TaskLock())

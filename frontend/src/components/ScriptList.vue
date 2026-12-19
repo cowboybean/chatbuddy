@@ -190,7 +190,7 @@ async function remove(item) {
 
     <div v-else class="script-card-grid">
       <div v-for="item in store.scripts" :key="item.id" class="script-card">
-        <button class="script-card-main" @click="store.openScript(item.id)">
+        <button class="script-card-main" :disabled="store.scriptEntering" @click="store.openScript(item.id)">
           <div class="script-card-cover">
             <span class="script-card-cover-emoji">{{ item.cover || '🎭' }}</span>
             <span class="script-card-tag" :class="{ 'is-custom': !item.is_builtin }">

@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8123/api/v1",
-  "timestamp": "2026-12-19 10:31:44",
+  "timestamp": "2026-12-19 14:04:30",
   "results": [
     {
       "item": "GET /status 版本 >= 1.2.0 且含 user 简要信息（DoD ③ / D7）",
@@ -50,12 +50,12 @@
     {
       "item": "POST /profiles 带 birthday 且自动推导 age（D8 / DoD ⑤）",
       "pass": true,
-      "detail": "id=prof_cd44e5b46e3b4261b7a28675 birthday=2000-05-20 age=26"
+      "detail": "id=prof_438436261747467796f5c33d birthday=2000-05-20 age=26"
     },
     {
       "item": "同伴侣重复发起返回同一会话且 reused=true（DoD ② / D9）",
       "pass": true,
-      "detail": "first=sess_0088555476754d93a12f9412 reused=True"
+      "detail": "first=sess_091c0b41c6a84f2b8f23f2f3 reused=True"
     },
     {
       "item": "不传 profile_id 按默认伴侣同样幂等（D9）",
@@ -65,7 +65,7 @@
     {
       "item": "会话列表每伴侣恒 1 条（DoD ②）",
       "pass": true,
-      "detail": "sessions=2 counts={'prof_cd44e5b46e3b4261b7a28675': 1, 'prof_000000000000000000000000': 1}"
+      "detail": "sessions=2 counts={'prof_438436261747467796f5c33d': 1, 'prof_000000000000000000000000': 1}"
     },
     {
       "item": "伴侣生日非法格式 / 未来日期返回 1002，清空后 age=null（D8）",

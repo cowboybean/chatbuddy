@@ -1,8 +1,8 @@
 {
   "base": "http://127.0.0.1:8123/api/v1",
   "turns": 20,
-  "timestamp": "2026-12-19 10:30:50",
-  "session_id": "sess_673232a2115f4b5c885c178e",
+  "timestamp": "2026-12-19 14:03:55",
+  "session_id": "sess_10726840fda347fa9f4dbc05",
   "results": [
     {
       "item": "GET /status 返回 idle",
@@ -27,7 +27,7 @@
     {
       "item": "POST /session/create",
       "pass": true,
-      "detail": "session_id=sess_673232a2115f4b5c885c178e"
+      "detail": "session_id=sess_10726840fda347fa9f4dbc05"
     },
     {
       "item": "POST /chat 非流式兜底",
@@ -47,7 +47,7 @@
     {
       "item": "SSE 首字延迟已统计",
       "pass": true,
-      "detail": "first_token_ms=12.4"
+      "detail": "first_token_ms=3.98"
     },
     {
       "item": "锁忙立即拒绝 code=1001 / HTTP 423（Q2）",
@@ -72,7 +72,7 @@
     {
       "item": "连续 20 轮无崩溃 / 无错误事件",
       "pass": true,
-      "detail": "failures=0, avg=1840.9ms"
+      "detail": "failures=0, avg=1253.2ms"
     },
     {
       "item": "20 轮后服务仍存活且锁空闲",

@@ -95,19 +95,35 @@ const isScript = computed(() => store.discoverTab === 'script')
     </div>
 
     <!-- V1.7 剧本杀退出重进：新开 / 续玩 选择弹层 -->
-    <div v-if="store.scriptChoiceOpen" class="live-modal-mask" @click.self="store.scriptChoiceOpen = false">
+    <div v-if="store.scriptChoiceOpen && !store.scriptEntering" class="live-modal-mask" @click.self="store.scriptChoiceOpen = false">
       <div class="live-modal">
         <h3>重新进入「{{ store.scriptDetail?.title || '剧本' }}」</h3>
         <p>检测到上一次的游玩记录，你想怎么继续？</p>
-        <button class="live-modal-opt primary" @click="store.enterScript(store.scriptPendingId, 'new')">
+        <button class="live-modal-opt primary" :disabled="store.scriptEntering" @click="store.enterScript(store.scriptPendingId, 'new')">
           <b>重新开始</b>
           <span>清空之前的游玩记录，从开场旁白重新开始</span>
         </button>
-        <button class="live-modal-opt" @click="store.enterScript(store.scriptPendingId, 'resume')">
+        <button class="live-modal-opt" :disabled="store.scriptEntering" @click="store.enterScript(store.scriptPendingId, 'resume')">
           <b>接着上次玩</b>
           <span>保留阶段、线索册与全部对话，继续这一局</span>
         </button>
         <button class="live-modal-cancel" @click="store.scriptChoiceOpen = false">取消</button>
+      </div>
+    </div>
+
+    <!-- 进入剧本（新开 / 续玩 / 重新开始）加载进度：遮罩挡住重复点击，避免重复发请求 -->
+    <div v-if="store.scriptEntering" class="script-enter-mask">
+      <div class="script-enter-card" role="status" aria-live="polite">
+        <div class="script-enter-icon"><Icon name="script" :size="26" /></div>
+        <h3>正在载入剧本</h3>
+        <p class="script-enter-stage">{{ store.scriptEnterStage || '正在准备剧本…' }}</p>
+        <div class="script-enter-track">
+          <div class="script-enter-bar" :style="{ width: store.scriptEnterProgress + '%' }"></div>
+        </div>
+        <div class="script-enter-foot">
+          <b>{{ store.scriptEnterProgress }}%</b>
+          <span>加载期间请勿重复点击，稍候即可</span>
+        </div>
       </div>
     </div>
   </div>

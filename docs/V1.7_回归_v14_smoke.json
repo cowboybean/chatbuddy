@@ -30,7 +30,7 @@
     {
       "item": "⑥ enter(new) 建立 active 会话并生成开场轮",
       "pass": true,
-      "detail": "sid=live_25c75c7087b messages=1 trigger=enter"
+      "detail": "sid=live_13f1f7dee59 messages=1 trigger=enter"
     },
     {
       "item": "⑦ 开场轮消息结构完整",
@@ -105,7 +105,7 @@
     {
       "item": "㉑ new 重开：清空旧聊天内容、只留新开场轮",
       "pass": true,
-      "detail": "messages=1 new_sid=live_93cb026ecfb"
+      "detail": "messages=1 new_sid=live_68ddf15b5ff"
     },
     {
       "item": "㉒ 不存在的直播间返回业务错误码",

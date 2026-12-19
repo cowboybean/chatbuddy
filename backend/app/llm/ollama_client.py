@@ -205,13 +205,16 @@ class OllamaClient:
         *,
         cancel_event: asyncio.Event | None = None,
         options: dict[str, Any] | None = None,
+        json_format: bool = False,
     ) -> ChatResult:
         """非流式对话（/chat 兜底通道）。
 
         V1.1：options 由两层配置透传 Ollama（temperature / top_p / num_predict）；
         不传时与 V1.0 完全一致（仅 num_ctx）。
+        V1.7.0 补丁：json_format=True 时透传 Ollama format=json（剧本杀结构化输出用）。
         """
-        payload = self._payload(messages, stream=False, options=options or {})
+        extra: dict[str, Any] = {"format": "json"} if json_format else {}
+        payload = self._payload(messages, stream=False, options=options or {}, **extra)
         started = time.perf_counter()
         try:
             client = await self._get_client()

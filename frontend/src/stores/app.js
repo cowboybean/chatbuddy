@@ -108,6 +108,11 @@ export const useAppStore = defineStore('app', () => {
   const scriptManagerOpen = ref(false) // 导出 / 删除弹层
   const scriptChoiceOpen = ref(false) // 退出重进：新开 / 续玩
   const scriptPendingId = ref('')
+  // 进入剧本（新开 / 续玩 / 重新开始）期间的加载态：整段只发一次请求，遮罩挡住重复点击
+  const scriptEntering = ref(false)
+  const scriptEnterProgress = ref(0)
+  const scriptEnterStage = ref('')
+  let scriptEnterTimer = null
   const scriptError = ref('')
   const scriptOptions = ref([]) // 当前轮 A/B 动态选项
   const scriptEnding = ref(null) // 结局块
@@ -912,7 +917,39 @@ export const useAppStore = defineStore('app', () => {
       : null
   }
 
+  /**
+   * 进入剧本是一次 HTTP 请求（含模型生成首轮，约 3~10 秒），后端不提供真实进度；
+   * 这里按时间做平滑渐进 + 阶段文案，请求返回时收尾到 100%。
+   * 遮罩与 scriptEntering 守卫共同阻止用户重复点击进入。
+   */
+  function startScriptEnterProgress(mode = 'new') {
+    stopScriptEnterProgress()
+    scriptEntering.value = true
+    scriptEnterProgress.value = 5
+    const resuming = mode === 'resume'
+    const preparing = resuming ? '正在读取上次的游玩记录…' : '正在准备剧本与角色…'
+    scriptEnterStage.value = preparing
+    const startedAt = Date.now()
+    scriptEnterTimer = setInterval(() => {
+      const elapsed = (Date.now() - startedAt) / 1000
+      const pct = Math.min(92, 5 + 87 * (1 - Math.exp(-elapsed / 4)))
+      scriptEnterProgress.value = Math.max(scriptEnterProgress.value, Math.round(pct))
+      if (resuming) {
+        scriptEnterStage.value = elapsed < 2 ? preparing : '正在恢复阶段、线索与对话…'
+        return
+      }
+      if (elapsed < 2) scriptEnterStage.value = preparing
+      else if (elapsed < 5) scriptEnterStage.value = '主持人正在组织开场与第一轮（约 3~10 秒）…'
+      else scriptEnterStage.value = '剧情即将就绪，请稍候…'
+    }, 120)
+  }
+
+  function stopScriptEnterProgress() {
+    if (scriptEnterTimer) { clearInterval(scriptEnterTimer); scriptEnterTimer = null }
+  }
+
   async function openScript(id) {
+    if (scriptEntering.value) return { needChoice: false }
     scriptError.value = ''
     try {
       const res = await api.getScript(id)
@@ -935,9 +972,11 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function enterScript(id, mode = 'new') {
+    if (scriptEntering.value) return false
     scriptChoiceOpen.value = false
     scriptBusy.value = true
     scriptError.value = ''
+    startScriptEnterProgress(mode)
     try {
       const res = await api.enterScript(id, mode)
       const data = res.data || {}
@@ -952,12 +991,20 @@ export const useAppStore = defineStore('app', () => {
       contentRoute.value = 'discover'
       discoverTab.value = 'script'
       mobileView.value = 'content'
+      scriptEnterProgress.value = 100
+      scriptEnterStage.value = '载入完成，正在进入…'
       return true
     } catch (err) {
       scriptError.value = err.message || '进入剧本失败'
       showNotice(scriptError.value)
       return false
     } finally {
+      stopScriptEnterProgress()
+      // 让 100% 短暂停留，避免进度条一闪而过
+      if (scriptEnterProgress.value >= 100) {
+        await new Promise((resolve) => setTimeout(resolve, 220))
+      }
+      scriptEntering.value = false
       scriptBusy.value = false
     }
   }
@@ -1129,6 +1176,10 @@ export const useAppStore = defineStore('app', () => {
     scriptEditorDraft.value = null
     scriptEditorDirty.value = false
     scriptBusy.value = false
+    stopScriptEnterProgress()
+    scriptEntering.value = false
+    scriptEnterProgress.value = 0
+    scriptEnterStage.value = ''
     scriptMessages.value = []
     scriptSession.value = null
     scriptDetail.value = null
@@ -1281,6 +1332,7 @@ export const useAppStore = defineStore('app', () => {
     scriptView, scriptEditorMode, scriptEditorDraft, scriptEditorDirty,
     scriptImportOpen, scriptImportItems, scriptImportFileName, scriptManagerOpen,
     scriptChoiceOpen, scriptPendingId, scriptError, scriptOptions, scriptEnding,
+    scriptEntering, scriptEnterProgress, scriptEnterStage,
     loadScriptConfig, loadScripts, openScript, enterScript, sendScriptRound, leaveScript,
     startCreateScript, startEditScript, saveScriptDraft, playScriptDraft,
     exportScripts, importScriptItems, deleteScriptById, resetScript,

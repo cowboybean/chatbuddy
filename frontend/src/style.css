@@ -1268,6 +1268,7 @@ button:disabled { cursor: not-allowed; }
   width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   background: #fff; border: 1px solid #ece8fa; font-size: 18px;
+  line-height: 1; white-space: nowrap; overflow: hidden;
 }
 .script-npc-main { min-width: 0; }
 .script-npc-main b { display: block; margin: 0 0 4px 2px; font-size: 11px; font-weight: 600; color: #8a7bb5; }
@@ -1426,6 +1427,43 @@ button:disabled { cursor: not-allowed; }
   background: #fafbfc; color: var(--text); font: inherit; font-size: 13px;
 }
 .live-settings-field select:focus { border-color: var(--wx-green); background: #fff; }
+
+/* ------------------------------------------------------------ V1.7 进入剧本加载进度 */
+/* 遮罩层级高于选择弹层，物理阻断重复点击；进度条为前端时间渐进 + 阶段文案 */
+.script-enter-mask {
+  position: fixed; inset: 0; z-index: 130;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: rgba(17,24,39,.42);
+}
+.script-enter-card {
+  width: 100%; max-width: 360px; padding: 26px 24px 20px;
+  border-radius: 14px; background: #fff; text-align: center;
+  box-shadow: 0 18px 50px rgba(0,0,0,.22);
+}
+.script-enter-icon {
+  width: 54px; height: 54px; margin: 0 auto 14px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: #f2fbf5; color: var(--wx-green-dark);
+  animation: script-enter-pulse 1.8s ease-in-out infinite;
+}
+@keyframes script-enter-pulse {
+  0%, 100% { transform: scale(1); opacity: .85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+.script-enter-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--text); }
+.script-enter-stage { margin: 0 0 18px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.script-enter-track { height: 8px; border-radius: 999px; background: #edf0f3; overflow: hidden; }
+.script-enter-bar {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--wx-green), #4ade80);
+  transition: width .18s ease;
+}
+.script-enter-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 10px; font-size: 11px; color: #a0a6ad;
+}
+.script-enter-foot b { font-size: 12px; color: var(--wx-green-dark); font-variant-numeric: tabular-nums; }
+.script-card-main:disabled { opacity: .65; cursor: not-allowed; }
 
 /* ------------------------------------------------------------ V1.7 响应式 */
 @media (max-width: 900px) {

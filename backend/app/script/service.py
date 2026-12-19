@@ -13,6 +13,7 @@ LockBusyError / UpstreamError。
 """
 from __future__ import annotations
 
+import ast
 import asyncio
 import json
 import re
@@ -88,6 +89,227 @@ def _extract_json_object(text: str) -> dict[str, Any] | None:
     return None
 
 
+# V1.7.0 补丁：模型（IQ2_M 量化）偶发在 JSON 写到一半就 EOS，输出形如
+# '{\n  "narration": "林砚秋用袖口…周叙'，旧兜底会把这段含 JSON 语法的原文
+# 直接当旁白落库 / 展示。以下三个函数负责识别、清洗与尽力还原这类截断输出。
+_JSON_KEY_NAMES = (
+    "narration|dialogues|options|clue_updates|stage_advance|ending|"
+    "speaker|avatar|content|text|option_id|id|title|name|"
+    "旁白|本轮旁白|对白|选项|线索|推进|结局"
+)
+_JSON_KEY_RE = re.compile(rf'"(?:{_JSON_KEY_NAMES})"\s*:\s*')
+_JSON_FIELD_RE = re.compile(rf'"(?:{_JSON_KEY_NAMES})"\s*:')
+
+
+def _looks_like_json_noise(text: str) -> bool:
+    """文本是否含 JSON 语法噪声（键名 / fenced / 以 { 开头）。"""
+    s = (text or "").strip()
+    return s.startswith("{") or "```" in s or bool(_JSON_FIELD_RE.search(s))
+
+
+def _strip_json_noise(text: str) -> str:
+    """剥掉 JSON 外壳与键名，只留可读正文；仅在兜底 / 历史消息展示时使用。"""
+    s = (text or "").strip()
+    s = re.sub(r"```(?:json)?", "", s, flags=re.I)
+    s = re.sub(r"【[^】]+】", "", s)
+    s = _JSON_KEY_RE.sub("", s)
+    s = s.replace('\\"', '"').replace("\\n", "\n").replace("\\t", " ").replace("\\\\", "\\")
+    # 行首 / 行尾的游离结构字符（不碰正文中间的中文引号「」与标点）；
+    # 迭代几轮：去掉键名后才会暴露出值开头 / 结尾的孤立引号
+    for _ in range(3):
+        before = s
+        s = re.sub(r"(?m)^\s*[\{\}\[\],:\"']+\s*", "", s)
+        s = re.sub(r"[\{\}\[\],:\"']+\s*$", "", s)
+        if s == before:
+            break
+    # 原文确属 JSON 输出时，再清掉正文里残留的结构字符与孤立 ASCII 引号
+    if _looks_like_json_noise(text or ""):
+        s = re.sub(r"[\{\}\[\],]", "", s).replace('"', "").replace("'", "")
+    return s.strip()
+
+
+def _normalize_display_text(text: str, limit: int = 0) -> str:
+    """展示层标点规范：还原列表字面量、剥 JSON 外壳、删除全部引号、归一化括号。
+
+    模型偶发把 dialogues[].content 写成字符串数组，早期 `_text` 用 str() 会留下
+    `['对白一', '对白二']` 这类 Python 字面量；这里从根上还原成可读文本。按用户
+    约定：NPC 说的话不带任何引号（ASCII 单双引号、中文「」『』一律删符号留内容），
+    动作 / 表情 / 内心描写用中文全角括号（）括起来。
+    """
+    s = (text or "").strip()
+    # 1) 整体是 [ ... ] 字面量：先安全解析再按行拼接，绝不保留引号与方括号
+    if re.fullmatch(r"\[.*\]", s, re.S):
+        items = None
+        try:
+            items = ast.literal_eval(s)
+        except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+            try:
+                items = json.loads(s)
+            except (ValueError, TypeError):
+                items = None
+        if isinstance(items, list):
+            s = "\n".join(
+                _flatten_display_value(item) for item in items if item is not None
+            )
+    # 2) 括号归一化：模型常用 *…* / (…) / [短描写] 表示动作，统一成中文全角（）。
+    #    必须在 JSON 噪声清洗之前，否则行首游离结构字符规则会吃掉 [ 而丢失括号。
+    s = re.sub(r"\*([^*\n]{1,60})\*", r"（\1）", s)
+    s = re.sub(r"\(([^()\n]{1,60})\)", r"（\1）", s)
+
+    def _bracket_short(match: re.Match[str]) -> str:
+        inner = match.group(1)
+        # 含引号 / 括号的是列表字面量或 JSON 片段，不是动作描写，交给后续清洗
+        if len(inner) > 40 or re.search(r"['\"（()\[\]]", inner):
+            return match.group(0)
+        return f"（{inner}）"
+
+    s = re.sub(r"\[([^\[\]\n]{1,60})\]", _bracket_short, s)
+    # 3) 复用已有 JSON 噪声清洗（fenced / 键名 / 结构字符）
+    s = _strip_json_noise(s)
+    # 4) 删除全部引号符号（ASCII 单双引号、反引号、中文「」『』），保留引号内文字
+    s = s.replace("'", "").replace('"', "").replace("`", "")
+    s = s.replace("「", "").replace("」", "").replace("『", "").replace("』", "")
+    s = re.sub(r"[\[\]{}]", "", s)
+    # 5) 轻度标点收敛：重复标点、行首孤立标点、行尾空白
+    s = re.sub(r"([，。！？；：、])\1+", r"\1", s)
+    s = re.sub(r"，\s*。", "。", s)
+    s = re.sub(r"(?m)^\s*[，。！？；：、,.:;]+\s*", "", s)
+    s = re.sub(r"[ \t]+\n", "\n", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    s = s.strip()
+    return s[:limit] if limit else s
+
+
+# V1.7.0 补丁：把模型偶发写出的「描写短语：台词」规整成「（描写短语）台词」。
+# 词表只用于识别前缀是否为动作 / 表情 / 内心 / 语气描写，避免误伤台词正文。
+_STAGE_DIRECTION_WORDS = (
+    r"低头|抬眼|抬头|抬手|转身|皱眉|蹙眉|微笑|苦笑|冷笑|沉默|迟疑|犹豫|"
+    r"顿了顿|停顿|握紧|攥|摩挲|抚摸|瞥|看向|望向|盯着|注视|目光|眼神|神色|脸色|"
+    r"声音|语气|轻声|低声|缓缓|慢慢|心想|暗自|心里|心中|叹|指尖|袖口|手指|掌心|"
+    r"点头|摇头|垂下|抿|颤|发白|微白|一僵|一怔|一愣|掠过|收起|压低|避开|"
+    r"扶了扶|整了整|抱紧|起身|站起|走近|退后|合上|放下|搁|指节|喉结|呼吸|"
+    r"说|道|问|答|反问|补了一句|又道|开口|接话|沉吟|略一|微微|不由得|看了一眼"
+)
+_STAGE_DIRECTION_RE = re.compile(_STAGE_DIRECTION_WORDS)
+
+
+def _bracket_stage_directions(text: str) -> str:
+    """把未包裹的动作 / 表情 / 内心描写规整到（）内；已有（）不重复包裹。"""
+    s = (text or "").strip()
+    if not s:
+        return s
+
+    def _fix(line: str) -> str:
+        m = re.match(r"^([^：:（）()]{2,40})[：:]\s*(.+)$", line, re.S)
+        if not m:
+            return line
+        head, tail = m.group(1).strip(), m.group(2).strip()
+        if not tail or not _STAGE_DIRECTION_RE.search(head):
+            return line
+        # 含第一 / 二人称时多半是台词，不括号化，避免误伤
+        if re.search(r"[我你]", head):
+            return line
+        return f"（{head}）{tail}"
+
+    return "\n".join(_fix(line) for line in s.split("\n"))
+
+
+def _flatten_display_value(value: Any, limit: int = 0) -> str:
+    """把任意模型输出值转成可读文本；list / dict 不落 str() 字面量。"""
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        parts = [_flatten_display_value(item) for item in value]
+        return _normalize_display_text("\n".join(p for p in parts if p), limit)
+    if isinstance(value, dict):
+        for key in ("content", "text", "narration", "对白", "文案"):
+            if key in value:
+                return _flatten_display_value(value[key], limit)
+        return ""
+    return _normalize_display_text(str(value), limit)
+
+
+def _clean_message_payload(payload: Any, roles: Any = None) -> Any:
+    """读取历史 payload 时清洗所有展示字段（content / 对白 / 选项 / 结局 / 头像）。"""
+    if not isinstance(payload, dict):
+        return payload
+    out = dict(payload)
+    if isinstance(out.get("narration"), str):
+        out["narration"] = _bracket_stage_directions(
+            _normalize_display_text(out["narration"], 1200)
+        )
+    if isinstance(out.get("dialogues"), list):
+        dialogues = []
+        for item in out["dialogues"]:
+            if not isinstance(item, dict):
+                continue
+            one = dict(item)
+            if "speaker" in one:
+                one["speaker"] = _flatten_display_value(one["speaker"], 40)
+            if "avatar" in one:
+                one["avatar"] = _normalize_avatar(
+                    one["avatar"], roles, _text(one.get("speaker"), 40)
+                )
+            if "content" in one:
+                one["content"] = _bracket_stage_directions(
+                    _flatten_display_value(one["content"], 500)
+                )
+            dialogues.append(one)
+        out["dialogues"] = dialogues
+    if isinstance(out.get("options"), list):
+        options = []
+        for item in out["options"]:
+            if isinstance(item, dict):
+                one = dict(item)
+                if "text" in one:
+                    one["text"] = _flatten_display_value(one["text"], 120)
+                options.append(one)
+            else:
+                text = _flatten_display_value(item, 120)
+                if text:
+                    options.append({"text": text})
+        out["options"] = options
+    if isinstance(out.get("ending"), dict):
+        ending = dict(out["ending"])
+        if "title" in ending:
+            ending["title"] = _flatten_display_value(ending["title"], 60)
+        if "narration" in ending:
+            ending["narration"] = _bracket_stage_directions(
+                _flatten_display_value(ending["narration"], 1200)
+            )
+        out["ending"] = ending
+    return out
+
+
+def _salvage_truncated_json(text: str) -> dict[str, Any] | None:
+    """截断 JSON 里抽出已写完的字段（narration / options / stage_advance / clue_updates）。"""
+    s = (text or "").strip()
+    if "{" not in s[:16]:
+        return None
+    out: dict[str, Any] = {}
+    # 已闭合引号优先；未闭合（截断）时取到末尾
+    m = re.search(r'"(?:narration|旁白|本轮旁白)"\s*:\s*"((?:\\.|[^"\\])*)"', s, re.S)
+    if not m:
+        m = re.search(r'"(?:narration|旁白|本轮旁白)"\s*:\s*"((?:\\.|[^"\\])*)\s*$', s, re.S)
+    if m:
+        val = m.group(1).replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\").strip()
+        if val:
+            out["narration"] = val
+    texts = re.findall(r'"text"\s*:\s*"((?:\\.|[^"\\])*)"', s)
+    if texts:
+        out["options"] = [
+            {"option_id": key, "text": t.strip()}
+            for key, t in zip(("a", "b"), texts[:2])
+        ]
+    adv = re.search(r'"stage_advance"\s*:\s*"([^"]*)"', s)
+    if adv:
+        out["stage_advance"] = adv.group(1)
+    clues = re.search(r'"clue_updates"\s*:\s*\[([^\]]*)\]', s)
+    if clues:
+        out["clue_updates"] = re.findall(r'"([^"]+)"', clues.group(1))
+    return out or None
+
+
 def _split_by_labels(text: str) -> dict[str, str]:
     result: dict[str, str] = {}
     for key, aliases in _LABELS.items():
@@ -99,23 +321,57 @@ def _split_by_labels(text: str) -> dict[str, str]:
     return result
 
 
-def _clean_dialogues(raw: Any) -> list[dict[str, str]]:
+# V1.7.0 补丁：模型（IQ2_M 量化）偶发给 dialogues[].avatar 编出路径 / 文件名，
+# 例如 /c/avatars/lin.png 被截成 /c/avata 落库，前端头像位就显示一串字符而不是 emoji。
+# 头像只接受短 emoji / 符号；非法值按 speaker 从剧本 roles 恢复自带 emoji，再兜底 🎭。
+_AVATAR_BAD_CHARS = re.compile(r"[A-Za-z0-9/\\._:{}\[\]\"'`#<>=&\-]")
+
+
+def _normalize_avatar(value: Any, roles: Any = None, speaker: str = "") -> str:
+    """把任意 avatar 值收敛成合法 emoji；拒绝路径、URL、JSON 片段等文本。"""
+    s = _text(value, 16).strip()
+
+    def _valid(candidate: str) -> bool:
+        return bool(
+            candidate and len(candidate) <= 8
+            and not _AVATAR_BAD_CHARS.search(candidate)
+            and any(ord(ch) > 127 for ch in candidate)
+        )
+
+    if _valid(s):
+        return s
+    if speaker:
+        for role in roles or []:
+            if not isinstance(role, dict):
+                continue
+            if role.get("name") == speaker or role.get("id") == speaker:
+                own = _text(role.get("avatar"), 16).strip()
+                if _valid(own):
+                    return own
+    return "🎭"
+
+
+def _clean_dialogues(raw: Any, roles: Any = None) -> list[dict[str, str]]:
     if not isinstance(raw, list):
         return []
     out: list[dict[str, str]] = []
     for item in raw[:4]:
         if not isinstance(item, dict):
             continue
-        content = _text(
-            item.get("content") or item.get("text") or item.get("对白"), 500
-        )
-        if not content:
-            continue
-        out.append({
-            "speaker": _text(item.get("speaker") or item.get("name"), 40) or "NPC",
-            "avatar": _text(item.get("avatar"), 8) or "🎭",
-            "content": content,
-        })
+        speaker = _normalize_display_text(
+            _text(item.get("speaker") or item.get("name"), 40), 40
+        ) or "NPC"
+        avatar = _normalize_avatar(item.get("avatar"), roles, speaker)
+        value = item.get("content") or item.get("text") or item.get("对白")
+        # 模型偶发把 content 写成字符串数组：展开成同一角色的多条对白，
+        # 不再用 str(list) 留下 ['...'] 字面量。
+        values = value if isinstance(value, (list, tuple)) else [value]
+        for one in list(values)[:4]:
+            content = _bracket_stage_directions(_flatten_display_value(one, 500))
+            if content:
+                out.append({"speaker": speaker, "avatar": avatar, "content": content})
+            if len(out) >= 4:
+                return out
     return out
 
 
@@ -125,9 +381,11 @@ def _clean_options(raw: Any) -> list[dict[str, str]]:
     cleaned: list[dict[str, str]] = []
     for item in items[:settings.SCRIPT_OPTION_COUNT]:
         if isinstance(item, dict):
-            text = _text(item.get("text") or item.get("content") or item.get("文案"), 120)
+            text = _flatten_display_value(
+                item.get("text") or item.get("content") or item.get("文案"), 120
+            )
         else:
-            text = _text(item, 120)
+            text = _flatten_display_value(item, 120)
         if text:
             cleaned.append(text)
     defaults = [settings.FALLBACK_OPTION_A, settings.FALLBACK_OPTION_B]
@@ -145,55 +403,68 @@ def _clean_ending(raw: Any) -> dict[str, str]:
         return {}
     return {
         "id": _text(raw.get("id"), 40),
-        "title": _text(raw.get("title"), 60),
-        "narration": _text(raw.get("narration") or raw.get("content"), 1200),
+        "title": _flatten_display_value(raw.get("title"), 60),
+        "narration": _bracket_stage_directions(
+            _flatten_display_value(raw.get("narration") or raw.get("content"), 1200)
+        ),
     }
 
 
-def parse_script_round_payload(raw: str) -> dict[str, Any]:
+def parse_script_round_payload(raw: str, roles: Any = None) -> dict[str, Any]:
     """把模型原始输出解析成 6 项；任何情况都返回完整结构（四级兜底，D45）。
 
     优先级：JSON 对象 → fenced JSON → 中文标签 → 整段兜底。
     """
     text = (raw or "").strip()
     obj = _extract_json_object(text)
+    # V1.7.0 补丁：JSON 未闭合时不再放弃整段，尽力还原已写完的字段
+    data: dict[str, Any] = obj if isinstance(obj, dict) else (_salvage_truncated_json(text) or {})
     narration, dialogues, options_raw, clue_raw, advance, ending = "", [], None, [], "stay", {}
 
-    if obj is not None:
-        narration = _text(obj.get("narration") or obj.get("旁白") or obj.get("本轮旁白"), 600)
-        dialogues = _clean_dialogues(obj.get("dialogues") or obj.get("对白"))
-        options_raw = obj.get("options") or obj.get("选项")
-        clue_raw = obj.get("clue_updates") or obj.get("线索") or []
-        advance = _text(obj.get("stage_advance") or obj.get("推进"), 60) or "stay"
-        ending = _clean_ending(obj.get("ending") or obj.get("结局"))
+    if data:
+        narration = _flatten_display_value(
+            data.get("narration") or data.get("旁白") or data.get("本轮旁白"), 600
+        )
+        dialogues = _clean_dialogues(data.get("dialogues") or data.get("对白"), roles)
+        options_raw = data.get("options") or data.get("选项")
+        clue_raw = data.get("clue_updates") or data.get("线索") or []
+        advance = _text(data.get("stage_advance") or data.get("推进"), 60) or "stay"
+        ending = _clean_ending(data.get("ending") or data.get("结局"))
 
     labeled = _split_by_labels(text)
     if not narration:
-        narration = _text(labeled.get("narration"), 600)
+        narration = _flatten_display_value(labeled.get("narration"), 600)
     if not dialogues and labeled.get("dialogues"):
         dialogues = [
-            {"speaker": "NPC", "avatar": "🎭", "content": _text(line.strip(" -·•\t"), 500)}
+            {"speaker": "NPC", "avatar": "🎭",
+             "content": _bracket_stage_directions(
+                 _normalize_display_text(line.strip(" -·•\t"), 500)
+             )}
             for line in re.split(r"[\n；;]", labeled["dialogues"])
-            if _text(line.strip(" -·•\t"), 500)
+            if _normalize_display_text(line.strip(" -·•\t"), 500)
         ][:4]
     if options_raw is None and labeled.get("options"):
         options_raw = [
-            _text(line.strip(" -·•\t"), 120)
+            _normalize_display_text(line.strip(" -·•\t"), 120)
             for line in re.split(r"[\n；;]", labeled["options"])
-            if _text(line.strip(" -·•\t"), 120)
+            if _normalize_display_text(line.strip(" -·•\t"), 120)
         ][:2]
     if not clue_raw and labeled.get("clue_updates"):
         clue_raw = [x.strip() for x in re.split(r"[、,，\s]+", labeled["clue_updates"]) if x.strip()]
     if advance == "stay" and labeled.get("stage_advance"):
         advance = labeled["stage_advance"].strip().split()[0]
     if not ending and labeled.get("ending"):
-        ending = {"id": "", "title": "", "narration": _text(labeled["ending"], 1200)}
+        ending = {"id": "", "title": "",
+                  "narration": _flatten_display_value(labeled["ending"], 1200)}
 
-    # 最后兜底：整段文本（去掉 JSON / 标签噪声）作为旁白
+    # 最后兜底：清洗掉 JSON 外壳 / fenced / 键名后的整段文本作为旁白
     if not narration:
-        narration = _text("" if obj else re.sub(r"【[^】]+】", "", text).strip(), 600)
+        narration = _strip_json_noise(text)
     if not narration:
         narration = settings.FALLBACK_NARRATION
+    # 无论走哪条路径，最终旁白都不允许带 JSON 语法噪声 / 引号；动作描写用（）括起
+    narration = (_bracket_stage_directions(_normalize_display_text(narration, 600))
+                 or settings.FALLBACK_NARRATION)
 
     if isinstance(clue_raw, str):
         clue_raw = [clue_raw]
@@ -459,14 +730,27 @@ class ScriptService:
             "created_at": session.get("created_at"),
         }
 
-    async def _message_dict(self, row: dict[str, Any]) -> dict[str, Any]:
+    async def _message_dict(self, row: dict[str, Any], roles: Any = None) -> dict[str, Any]:
+        content = row.get("content") or ""
+        payload = _json_loads(row.get("payload"), None)
+        # V1.7.0 补丁：历史消息统一走展示层规范（JSON 噪声 / 列表字面量 / 英文引号），
+        # 前端无需改动即可拿到干净文本；用户自己输入的内容不做清洗。
+        if row["role"] != "user":
+            content = _bracket_stage_directions(
+                _normalize_display_text(content, 1200)
+            )
+        payload = _clean_message_payload(payload, roles)
+        # NPC 头像按角色表归一化，历史脏值（路径 / 文件名）自动恢复成自带 emoji。
+        avatar = row.get("avatar") or ""
+        if row["role"] == "npc":
+            avatar = _normalize_avatar(avatar, roles, row.get("speaker") or "")
         return {
             "id": row.get("id"),
             "role": row["role"],
             "speaker": row.get("speaker") or "",
-            "avatar": row.get("avatar") or "",
-            "content": row.get("content") or "",
-            "payload": _json_loads(row.get("payload"), None),
+            "avatar": avatar,
+            "content": content,
+            "payload": payload,
             "trigger": row.get("trigger") or "enter",
             "stage_no": int(row.get("stage_no") or 0),
             "round_no": int(row.get("round_no") or 0),
@@ -481,7 +765,9 @@ class ScriptService:
             "SELECT * FROM script_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
             (session_id, max(1, min(limit, 500))),
         )
-        return [await self._message_dict(row) for row in reversed(rows)]
+        script = await self._get_script_row(script_id)
+        roles = content_of(script).get("roles") or []
+        return [await self._message_dict(row, roles) for row in reversed(rows)]
 
     # ============================================================ 进入 / 退出
     async def enter_script(self, script_id: str, mode: str = "new") -> dict[str, Any]:
@@ -592,6 +878,15 @@ class ScriptService:
             "每轮严格输出一个 JSON 对象，六个键：narration / dialogues / options / "
             "clue_updates / stage_advance / ending；options 固定 2 项（a、b），"
             "不要输出 JSON 之外的解释文字。"
+            "dialogues 每项的 content 与 options 每项的 text 必须是单个字符串，不要用数组；"
+            "【头像格式】dialogues 每项的 avatar 直接照抄【角色】里该角色自带的单个 emoji，"
+            "不要编造路径、文件名、URL 或任何文字；不确定就省略 avatar 字段，由系统补全；"
+            "【台词格式】NPC 说的话不加任何引号（不要用「」『』或英文引号），台词正文直接写；"
+            "若要描写 NPC 的内心、表情、动作或语气变化，必须用中文全角括号（）把该描写单独"
+            "括起来，放在台词之前或独立成句，例如：（低头，指尖摩挲袖口）沈家宅邸，向来是"
+            "客人先到了才点灯。narration 只写环境、氛围与剧情推进，不要把 NPC 台词写进旁白；"
+            "NPC 的台词与动作一律放 dialogues。正文不要出现英文单引号或双引号、方括号、"
+            "代码块、markdown 标记；标点统一用中文全角标点。"
         )
         return "\n".join(bits)[: max(2000, settings.CONTEXT_MAX_CHARS // 2)]
 
@@ -603,7 +898,7 @@ class ScriptService:
         stage_id = session.get("current_stage_id") or ""
         stage = next((s for s in stages if isinstance(s, dict) and s.get("id") == stage_id), {})
         bits = [
-            f"当前阶段 {stage.get('id') or stage_id}「{stage.get('title') or ''}」："
+            f"当前阶段 {stage.get('id') or stage_id}（{stage.get('title') or ''}）："
             f"{_text(stage.get('setting'), 300)} 目标：{_text(stage.get('goal'), 300)}",
             f"本阶段已进行 {int(session.get('stage_round') or 0)} 轮；"
             f"已获线索：{', '.join(clues_found) or '（暂无）'}",
@@ -612,7 +907,7 @@ class ScriptService:
             bits.append("请开始第一轮：给出旁白、NPC 对白与两个 A/B 候选行动，等待用户选择。")
         else:
             label = {"option_a": "选择 A", "option_b": "选择 B", "free": "自由输入"}.get(trigger, "行动")
-            bits.append(f"用户本轮{label}：「{_text(message, 500)}」。请据此推进剧情并给出新一轮 6 项输出。")
+            bits.append(f"用户本轮{label}：{_text(message, 500)}。请据此推进剧情并给出新一轮 6 项输出。")
         bits.append("不要替用户做决定；结局轮不输出 options（由前端结局页接管）。")
         return "\n".join(bits)
 
@@ -786,11 +1081,24 @@ class ScriptService:
                 logger.info(f"[script] round skipped: session gone {session['id']}")
                 return {"skipped": True, "reason": "session_gone", "round_no": int(session["round_count"])}
             context = await self._build_context(script, content, session, trigger, user_message)
-            result = await asyncio.wait_for(
-                self.llm.chat(context, options={"num_predict": settings.SCRIPT_MAX_TOKENS}),
-                timeout=settings.OLLAMA_READ_TIMEOUT + 5,
+            call = lambda: self.llm.chat(  # noqa: E731 — 重试复用同一上下文
+                context,
+                options={"num_predict": settings.SCRIPT_MAX_TOKENS},
+                json_format=True,
             )
-            parsed = parse_script_round_payload(result.content)
+            result = await asyncio.wait_for(
+                call(), timeout=settings.OLLAMA_READ_TIMEOUT + 5,
+            )
+            raw = result.content
+            # V1.7.0 补丁：模型偶发在 JSON 中途 EOS，重试一次争取完整结构化输出
+            if _looks_like_json_noise(raw) and _extract_json_object(raw) is None:
+                logger.info("[script] truncated round payload, retry once")
+                retry = await asyncio.wait_for(
+                    call(), timeout=settings.OLLAMA_READ_TIMEOUT + 5,
+                )
+                if _extract_json_object(retry.content) is not None or len(retry.content) > len(raw):
+                    raw = retry.content
+            parsed = parse_script_round_payload(raw, content.get("roles"))
         except LockBusyError:
             raise
         except Exception as exc:  # noqa: BLE001 — 上游异常统一转业务错误
@@ -877,7 +1185,7 @@ class ScriptService:
                 "id": None, "role": "narrator", "speaker": "旁白", "avatar": "",
                 "content": parsed["narration"], "payload": json.dumps(payload, ensure_ascii=False),
                 "trigger": trigger, "stage_no": stage_no, "round_no": round_no, "created_at": now,
-            }),
+            }, content.get("roles")),
         }
 
     async def submit_round(

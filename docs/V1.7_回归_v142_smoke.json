@@ -10,7 +10,7 @@
     {
       "item": "② 新增自定义直播间成功，id 前缀 live_room_user_",
       "pass": true,
-      "detail": "code=0 id=live_room_user_6090671509"
+      "detail": "code=0 id=live_room_user_03a36f191a"
     },
     {
       "item": "③ 新增后 is_builtin=False 且基础属性完整",
@@ -55,7 +55,7 @@
     {
       "item": "⑪ 按 ids 导出子集（1 个自定义 + 1 个内置）",
       "pass": true,
-      "detail": "count=2 ids=['live_room_builtin_suwan', 'live_room_user_6090671509']"
+      "detail": "count=2 ids=['live_room_builtin_suwan', 'live_room_user_03a36f191a']"
     },
     {
       "item": "⑫ 导出不存在的 id 被拒绝（不返回空文件）",
@@ -65,7 +65,7 @@
     {
       "item": "⑬ 导入单个直播间：新建成功且沿用导出配置",
       "pass": true,
-      "detail": "created=['live_room_user_9570b3106d'] name=别人分享的手冲直播间"
+      "detail": "created=['live_room_user_1a6e88b1fe'] name=别人分享的手冲直播间"
     },
     {
       "item": "⑭ 导入同名且选「重命名新建」时自动加后缀",
@@ -85,7 +85,7 @@
     {
       "item": "⑰ 只给名字的覆盖模式按同名定位本地直播间",
       "pass": true,
-      "detail": "overwritten=['live_room_user_6090671509']"
+      "detail": "overwritten=['live_room_user_03a36f191a']"
     },
     {
       "item": "⑱ 一次导入多个：逐条新建且名字互不重复",
@@ -115,7 +115,7 @@
     {
       "item": "㉓ 新直播间可直接使用设置接口读写",
       "pass": true,
-      "detail": "room_id=live_room_user_6090671509"
+      "detail": "room_id=live_room_user_03a36f191a"
     },
     {
       "item": "㉔ 内置直播间不允许删除",

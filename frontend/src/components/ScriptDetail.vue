@@ -48,6 +48,21 @@ function focusInput() {
   el.focus({ preventScroll: true })
 }
 
+// 头像位只接受短 emoji / 符号；模型偶发把 avatar 编成路径或文件名，
+// 这里按说话人从剧本角色表恢复自带 emoji，再兜底 🎭，避免显示一串字符。
+const BAD_AVATAR = /[A-Za-z0-9/\\._:{}\[\]"'`#<>=&-]/
+function isAvatarEmoji(value) {
+  const a = String(value || '').trim()
+  return !!a && a.length <= 8 && !BAD_AVATAR.test(a) && /[^\x00-\x7F]/.test(a)
+}
+function npcAvatar(m) {
+  if (isAvatarEmoji(m.avatar)) return String(m.avatar).trim()
+  const role = (script.value.roles || []).find(
+    (r) => r.name === m.speaker || r.id === m.speaker,
+  )
+  return isAvatarEmoji(role?.avatar) ? String(role.avatar).trim() : '🎭'
+}
+
 async function pickOption(optionId, text) {
   if (store.scriptBusy || finished.value || !text) return
   await store.sendScriptRound(optionId, text)
@@ -139,7 +154,7 @@ function clueNames(ids) {
 
         <!-- NPC 对白气泡 -->
         <div v-else-if="m.role === 'npc'" class="script-npc-row">
-          <span class="script-npc-avatar">{{ m.avatar || '🎭' }}</span>
+          <span class="script-npc-avatar">{{ npcAvatar(m) }}</span>
           <div class="script-npc-main">
             <b>{{ m.speaker || 'NPC' }}</b>
             <div class="script-npc-bubble">{{ m.content }}</div>
@@ -160,7 +175,7 @@ function clueNames(ids) {
         <Icon name="check" :size="16" /> 本局已结束 · {{ store.scriptEnding?.title || '故事结束' }}
       </div>
       <div class="script-ending-actions">
-        <button class="script-btn-primary" @click="restart"><Icon name="refresh" :size="14" /> 重新开始</button>
+        <button class="script-btn-primary" :disabled="store.scriptEntering" @click="restart"><Icon name="refresh" :size="14" /> 重新开始</button>
         <button class="script-btn-ghost" @click="store.leaveScript()">返回剧本列表</button>
       </div>
     </div>
