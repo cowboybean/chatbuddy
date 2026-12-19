@@ -46,8 +46,8 @@ def _path(key: str, default: Path) -> Path:
 class Settings:
     APP_NAME: str = "chatbuddy"
     # V1.6（D42）：结束自 V1.4 起多版不改版本号的惯例，与 tag 对齐
-    # V1.7（D50）：APP_VERSION 1.6.0 -> 1.7.0 全链路同步
-    APP_VERSION: str = "1.7.0"
+    # V1.7.1：APP_VERSION 1.7.0 -> 1.7.1 全链路同步
+    APP_VERSION: str = "1.7.1"
     HOST: str = "127.0.0.1"
     PORT: int = 8000
     DEBUG: bool = True

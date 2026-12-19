@@ -11,7 +11,10 @@
 - parse_script_round_payload 四级兜底、A/B 恒 2 项、stage_advance 归一
 - 阶段状态机不越级 / 超轮次收敛 / 线索过滤 / 结局判定
 - enter(new/resume)、A/B/C trigger 落库、leave、锁与错误码沿用
-- HTTP：/status version=1.7.0 与 script_enabled、12 个 /script/* 接口闭环
+- V1.7.1：剧本 system 设定（启用 / 称呼 / 功能 / 限制 / 补充设定）清洗与往返、
+  括号系统问法识别（含自定义称呼）、answer_system 不推进剧情、
+  enabled=false 拒绝、/round 括号问法自动转接、13 个 /script/* 接口闭环
+- HTTP：/status version=1.7.1 与 script_enabled、13 个 /script/* 接口闭环
 """
 from __future__ import annotations
 
@@ -35,8 +38,10 @@ from app.script.format import (  # noqa: E402
     SCRIPT_EXPORT_SCHEMA,
     clean_script_definition,
     content_of,
+    default_system_config,
     definition_from_row,
     export_payload,
+    normalize_system_config,
     parse_import_payload,
     script_columns,
 )
@@ -48,6 +53,7 @@ from app.script.service import (  # noqa: E402
     _normalize_avatar,
     _normalize_display_text,
     parse_script_round_payload,
+    parse_system_question,
 )
 from app.state import TaskLock  # noqa: E402
 from app.utils.exceptions import BadRequestError  # noqa: E402
@@ -166,14 +172,17 @@ async def local_suite(rec: Recorder) -> None:
     cleaned = clean_script_definition(BUILTIN_SCRIPT)
     rec.check("⑤ chatbuddy.script/v1 定义清洗通过且字段齐全",
               cleaned["title"] == "雨夜来信" and all(
-                  k in cleaned for k in ("opening", "gm_prompt", "roles", "stages", "clues", "endings", "sort")
-              ), f"title={cleaned['title']}")
+                  k in cleaned for k in ("opening", "gm_prompt", "roles", "stages",
+                                         "clues", "endings", "sort", "system")
+              ) and cleaned["system"]["enabled"] is True,
+              f"title={cleaned['title']} system={cleaned['system']['name']}")
     columns = script_columns(cleaned)
     back = definition_from_row({**rows[0], **columns})
-    rec.check("⑥ 定义 <-> 数据库行往返一致（content 只含定义六项）",
+    rec.check("⑥ 定义 <-> 数据库行往返一致（content 含定义六项 + V1.7.1 system 设定）",
               back["title"] == cleaned["title"] and back["stages"] == cleaned["stages"]
+              and back["system"] == cleaned["system"]
               and set(json.loads(columns["content"]).keys()) ==
-              {"opening", "gm_prompt", "roles", "stages", "clues", "endings"},
+              {"opening", "gm_prompt", "roles", "stages", "clues", "endings", "system"},
               f"content_keys={sorted(json.loads(columns['content']).keys())}")
 
     items = parse_import_payload(_export_file())
@@ -286,7 +295,9 @@ async def local_suite(rec: Recorder) -> None:
     rec.check("⑬quin 列表字面量还原、全部引号删除与重复标点规范",
               norm == "他说：别开门，又说快走。"
               and _normalize_display_text("林砚秋说：「信是今晚的题眼。」")
-              == "林砚秋说：信是今晚的题眼。",
+              == "林砚秋说：信是今晚的题眼。"
+              and _normalize_display_text('重点追问陈九关于“查雨”的细节及‘那封信’')
+              == "重点追问陈九关于查雨的细节及那封信",
               f"norm={norm}")
 
     # 历史 payload 内的对白 / 选项同样按展示层规范清洗
@@ -507,6 +518,90 @@ async def local_suite(rec: Recorder) -> None:
               deleted["script_id"] == created["id"]
               and not await db.fetch_all("SELECT id FROM script_sessions WHERE script_id = ?",
                                         (created["id"],)))
+
+    # ---- V1.7.1 剧本 system 设定与场外系统互动 ----
+    sys_default = default_system_config()
+    sys_custom = normalize_system_config({
+        "enabled": False, "name": "线索助手", "description": "只复盘记录本",
+        "capabilities": "只提示下一句", "restrictions": "不许提座钟", "prompt": "X" * 1200,
+    })
+    rec.check("㉞bis system 设定缺省 / 自定义清洗与长度截断",
+              sys_default["enabled"] and sys_default["name"] == "系统"
+              and normalize_system_config(None) == sys_default
+              and sys_custom["enabled"] is False and sys_custom["name"] == "线索助手"
+              and sys_custom["description"] == "只复盘记录本"
+              and len(sys_custom["prompt"]) == 1000,
+              f"default={sys_default['name']} custom={sys_custom['name']}")
+    rec.check("㉞ter 括号系统问法识别（自定义称呼 / 普通输入不受影响）",
+              parse_system_question("（系统，下一步我该做什么）") == "下一步我该做什么"
+              and parse_system_question("(系统：现在该问谁？)") == "现在该问谁？"
+              and parse_system_question("（系统）") == "下一步我该做什么"
+              and parse_system_question("我去看登记簿") == ""
+              and parse_system_question("（线索助手，现在该问谁）", "线索助手") == "现在该问谁"
+              and parse_system_question("（系统，下一步呢）", "线索助手") == "")
+
+    custom_def = {**BUILTIN_SCRIPT, "title": "系统设定测试", "system": {
+        "enabled": True, "name": "线索助手", "description": "只复盘记录本里的信息",
+        "capabilities": "只提示下一步该问谁", "restrictions": "不许提座钟",
+        "prompt": "语气克制",
+    }}
+    imp_sys = await svc.import_scripts(_export_file([custom_def]))
+    sys_id = (imp_sys["created"] or [""])[0]
+    sys_svc = ScriptService(db, FakeLLM(default="场外建议：先追问那封信。"), TaskLock())
+    sys_row = await db.fetch_one("SELECT * FROM script_scripts WHERE id = ?", (sys_id,))
+    prompt171 = sys_svc._system_hint_prompt(
+        {"title": "系统设定测试", "player_role": "记录人"}, content_of(sys_row),
+        _session("s1", 1), "下一步我该做什么", [],
+        normalize_system_config(custom_def["system"]),
+    )
+    rec.check("㉞quater 提示词注入剧本设定的功能 / 限制 / 补充设定并保留硬底线",
+              all(x in prompt171 for x in (
+                  "线索助手", "只复盘记录本里的信息", "只提示下一步该问谁",
+                  "不许提座钟", "语气克制", "绝不剧透任何角色的秘密与结局")),
+              f"prompt_len={len(prompt171)}")
+
+    entered171 = await sys_svc.enter_script(sys_id, "new")
+    sid171 = entered171["session"]["id"]
+    before_round = entered171["session"]["round_count"]
+    ans171 = await sys_svc.answer_system(sys_id, sid171, "（线索助手，下一步我该做什么）")
+    hints = [m for m in ans171["messages"] if m["role"] == "system"
+             and isinstance(m.get("payload"), dict) and m["payload"].get("type") == "hint"]
+    rec.check("㉞quin answer_system 落 payload.type=hint 且不推进剧情轮次",
+              bool(ans171["hint"]) and len(hints) == 1
+              and hints[0]["speaker"] == "线索助手"
+              and hints[0]["payload"]["question"] == "下一步我该做什么"
+              and ans171["system"]["name"] == "线索助手"
+              and ans171["session"]["round_count"] == before_round,
+              f"hint={ans171['hint'][:20]} round={ans171['session']['round_count']}")
+    rec.check("㉞sex 系统提问的用户消息 trigger=system，与剧情轮区分",
+              any(m["role"] == "user" and m["trigger"] == "system"
+                  for m in ans171["messages"]))
+    hint_clean = await sys_svc._message_dict({
+        "id": 2, "role": "system", "speaker": "线索助手", "avatar": "🧭",
+        "content": "询问周叙白为何要在20:15划掉名字。",
+        "payload": json.dumps({"type": "hint", "question": "下一步我该做什么"}),
+        "trigger": "system", "stage_no": 1, "round_no": 1, "created_at": "",
+    })
+    rec.check("㉞sex2 场外提示跳过台词括号化规整（20:15 不被误改成括号）",
+              hint_clean["content"] == "询问周叙白为何要在20:15划掉名字。",
+              f"content={hint_clean['content']}")
+    forwarded = await sys_svc.submit_round(sys_id, sid171, "free", "（线索助手，现在该问谁）")
+    rec.check("㉞sept /round 收到括号问法自动转接系统提示（不当剧情输入）",
+              "hint" in forwarded and "payload" not in forwarded
+              and forwarded["session"]["round_count"] == before_round,
+              f"keys={sorted(forwarded.keys())}")
+    # 只改 content 里的配置（update_script 会清空游玩记录，这里不测编辑流程）
+    sys_content = content_of(sys_row)
+    sys_content["system"] = {**sys_content["system"], "enabled": False}
+    await db.execute("UPDATE script_scripts SET content = ? WHERE id = ?",
+                     (json.dumps(sys_content, ensure_ascii=False), sys_id))
+    refused = None
+    try:
+        await sys_svc.answer_system(sys_id, sid171, "（线索助手，下一步呢）")
+        refused = False
+    except BadRequestError as exc:
+        refused = exc.code == 1002 and "未启用系统功能" in str(exc)
+    rec.check("㉞oct system.enabled=false 拒绝系统提问（沿用 1002）", bool(refused))
     await db.close()
 
 
@@ -518,13 +613,16 @@ async def http_suite(rec: Recorder, base: str) -> None:
             rec.check("㉟ HTTP 后端可达", False, str(exc)[:120])
             return
         status = resp.json().get("data", {})
-        rec.check("㉟ /status version=1.7.0 且 script_enabled 只读字段存在",
-                  status.get("version") == "1.7.0" and status.get("script_enabled") is True,
+        rec.check("㉟ /status version=1.7.1 且 script_enabled 只读字段存在",
+                  status.get("version") == "1.7.1" and status.get("script_enabled") is True,
                   f"version={status.get('version')} script_enabled={status.get('script_enabled')}")
 
         cfg = (await client.get("/script/config")).json().get("data", {})
-        rec.check("㊱ GET /script/config 返回 chatbuddy.script/v1 与上限",
-                  cfg.get("schema") == SCRIPT_EXPORT_SCHEMA and cfg.get("option_count") == 2,
+        rec.check("㊱ GET /script/config 返回 chatbuddy.script/v1、上限与 system_default",
+                  cfg.get("schema") == SCRIPT_EXPORT_SCHEMA and cfg.get("option_count") == 2
+                  and cfg.get("system_default", {}).get("enabled") is True
+                  and cfg.get("system_default", {}).get("name") == "系统"
+                  and cfg.get("system_limits", {}).get("capabilities") == 1000,
                   f"schema={cfg.get('schema')}")
         listing = (await client.get("/script/scripts")).json().get("data", {})
         scripts = listing.get("scripts", [])
@@ -566,6 +664,26 @@ async def http_suite(rec: Recorder, base: str) -> None:
                                  params={"session_id": sess})).json().get("data", {})
         rec.check("㊷ GET messages 与 round 返回一致",
                   msgs.get("total") == len(round_c.get("messages", [])))
+
+        # V1.7.1 场外系统提问：不推进剧情轮次，落 payload.type=hint 的 system 消息
+        sys_res = (await client.post(f"/script/scripts/{created_id}/system", json={
+            "session_id": sess, "message": "（系统，下一步我该做什么）",
+        })).json()
+        sys_data = sys_res.get("data", {})
+        hint_msgs = [m for m in sys_data.get("messages", [])
+                     if m["role"] == "system" and isinstance(m.get("payload"), dict)
+                     and m["payload"].get("type") == "hint"]
+        rec.check("㊷bis POST /system 场外提示闭环且不推进剧情轮次",
+                  sys_res.get("code") == 0 and bool(sys_data.get("hint"))
+                  and len(hint_msgs) == 1 and sys_data.get("question") == "下一步我该做什么"
+                  and sys_data.get("session", {}).get("round_count")
+                  == round_c.get("session", {}).get("round_count"),
+                  f"hint={str(sys_data.get('hint', ''))[:24]}")
+        rec.check("㊷ter /system 非括号问法返回 1002（沿用既有错误码）",
+                  (await client.post(f"/script/scripts/{created_id}/system", json={
+                      "session_id": sess, "message": "我去看登记簿",
+                  })).json().get("code") == 1002)
+
         leave = (await client.post(f"/script/scripts/{created_id}/leave",
                                    json={"session_id": sess})).json().get("data", {})
         rec.check("㊸ POST leave 关闭会话保留消息", leave.get("status") == "closed"
@@ -600,7 +718,7 @@ async def main() -> int:
         await http_suite(rec, args.base)
 
     summary = {
-        "version": "V1.7", "base": args.base, "results": rec.items,
+        "version": "V1.7.1", "base": args.base, "results": rec.items,
         "passed": rec.passed, "total": rec.total, "all_pass": rec.passed == rec.total,
     }
     if args.out:

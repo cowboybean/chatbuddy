@@ -16,6 +16,7 @@ const localError = ref('')
 
 watch(() => store.scriptEditorDraft, (value) => {
   draft.value = value || {}
+  ensureSystem()
   store.scriptEditorDirty = false
   localError.value = ''
 })
@@ -32,6 +33,24 @@ onUnmounted(() => store.clearLeaveGuard())
 
 const isEdit = computed(() => store.scriptEditorMode === 'edit')
 const cfg = computed(() => store.scriptConfig || {})
+
+// V1.7.1 剧本级「系统」设定：旧草稿 / 旧导入文件缺该字段时用出厂默认补齐
+const FALLBACK_SYSTEM = {
+  enabled: true, name: '系统',
+  description: '场外提示系统，只依据当前剧情进度回答提问、给出可操作的下一步建议。',
+  capabilities: '提示下一步可以做什么；解释当前局面、阶段目标与已获线索；复盘已有信息',
+  restrictions: '不剧透角色秘密与结局；不替用户做决定；不虚构线索册之外的信息；不推进剧情轮次',
+  prompt: '',
+}
+const systemDefault = computed(() => ({ ...FALLBACK_SYSTEM, ...(cfg.value.system_default || {}) }))
+function ensureSystem() {
+  const d = draft.value
+  if (!d || typeof d !== 'object') return
+  if (!d.system || typeof d.system !== 'object') d.system = { ...systemDefault.value }
+  if (d.system.enabled === undefined) d.system.enabled = true
+  if (!d.system.name) d.system.name = '系统'
+}
+ensureSystem()
 const errors = computed(() => {
   const d = draft.value || {}
   const out = []
@@ -111,6 +130,7 @@ function definition() {
   const d = JSON.parse(JSON.stringify(draft.value || {}))
   delete d.id; delete d.is_builtin; delete d.created_at; delete d.updated_at
   delete d.has_history; delete d.session; delete d.mode; delete d.target_id
+  if (!d.system || typeof d.system !== 'object') d.system = { ...systemDefault.value }
   return d
 }
 
@@ -206,6 +226,35 @@ async function back() {
         <div class="live-settings-grid">
           <label class="live-settings-field is-wide"><span>开场旁白 opening *</span><textarea v-model="draft.opening" rows="5" maxlength="4000" placeholder="第二人称旁白，交代场景、在场人物与那一夜发生的事"></textarea></label>
           <label class="live-settings-field is-wide"><span>主持人提示词 gm_prompt *</span><textarea v-model="draft.gm_prompt" rows="7" maxlength="4000" placeholder="规定模型兼旁白与全部 NPC、每轮 6 项 JSON 输出与 A/B 生成规则"></textarea></label>
+        </div>
+      </section>
+
+      <!-- V1.7.1 系统设定：玩家用（称呼，问题）向场外系统求助 -->
+      <section class="live-settings-section">
+        <div class="live-settings-section-head">
+          <h3>系统设定 system（V1.7.1）</h3>
+          <span>玩家用（{{ draft.system?.name || '系统' }}，问题）向场外系统求助</span>
+        </div>
+        <p class="script-editor-tip">
+          设定这个剧本里「系统」有什么功能、有什么限制。系统只依据当前阶段、已获线索与最近剧情回答，
+          不推进剧情轮次；不剧透秘密与结局、不替用户做决定是不可放开的硬底线。
+        </p>
+        <div class="live-settings-grid">
+          <label class="live-settings-switch-row is-wide">
+            <span>
+              <b>启用系统功能</b>
+              <small>关闭后括号问法按普通剧情输入处理，不生成场外提示</small>
+            </span>
+            <span class="live-switch">
+              <input v-model="draft.system.enabled" type="checkbox" />
+              <i></i>
+            </span>
+          </label>
+          <label class="live-settings-field"><span>系统称呼 / 触发词</span><input v-model="draft.system.name" maxlength="20" placeholder="系统" /></label>
+          <label class="live-settings-field is-wide"><span>系统设定 description</span><textarea v-model="draft.system.description" rows="2" maxlength="300" placeholder="系统是什么、以什么身份回答"></textarea></label>
+          <label class="live-settings-field is-wide"><span>有什么功能 capabilities</span><textarea v-model="draft.system.capabilities" rows="2" maxlength="1000" placeholder="例如：提示下一步；解释阶段目标；复盘已获线索"></textarea></label>
+          <label class="live-settings-field is-wide"><span>有什么限制 restrictions</span><textarea v-model="draft.system.restrictions" rows="2" maxlength="1000" placeholder="例如：不提座钟；只用一句话回答"></textarea></label>
+          <label class="live-settings-field is-wide"><span>补充设定 prompt</span><textarea v-model="draft.system.prompt" rows="2" maxlength="1000" placeholder="其他语气 / 格式 / 范围要求（可留空）"></textarea></label>
         </div>
       </section>
 

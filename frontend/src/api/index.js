@@ -419,6 +419,11 @@ export function scriptRound(id, payload) {
   return http.post(`/script/scripts/${encodeURIComponent(id)}/round`, payload, { timeout: 300000 })
 }
 
+/** POST /api/v1/script/scripts/{id}/system —— V1.7.1 场外系统提问（不推进剧情） */
+export function scriptSystem(id, payload) {
+  return http.post(`/script/scripts/${encodeURIComponent(id)}/system`, payload, { timeout: 300000 })
+}
+
 /** GET /api/v1/script/scripts/{id}/messages?session_id= —— 当前会话历史 */
 export function scriptMessages(id, sessionId, limit = 200) {
   return http.get(`/script/scripts/${encodeURIComponent(id)}/messages`, {

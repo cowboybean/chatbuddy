@@ -6,7 +6,9 @@
   stage_advance / ending；四级兜底解析（JSON → fenced JSON → 中文标签 → 整段）；
 - A/B/C 三种 trigger（option_a / option_b / free）统一进入 submit_round，落库可回放；
 - 阶段状态机：stay / next / ending:<id> 后端校验不越级，超轮次强制收敛，结局落 finished；
-- enter(new/resume)、leave、消息历史；全程复用全局 TaskLock，与聊天 / 直播互斥。
+- enter(new/resume)、leave、消息历史；全程复用全局 TaskLock，与聊天 / 直播互斥；
+- V1.7.1「系统」互动：括号问法走 answer_system，只给场外建议、不推进剧情轮次；
+  剧本级 system 设定（启用 / 称呼 / 功能 / 限制 / 补充设定）驱动提示词，旧剧本自动取默认值。
 
 不新增错误码与 HTTP 状态码；业务异常沿用 BadRequestError / NotFoundError /
 LockBusyError / UpstreamError。
@@ -29,17 +31,19 @@ from app.script.format import (
     SCRIPT_EXPORT_SCHEMA,
     clean_script_definition,
     content_of,
+    default_system_config,
     definition_from_row,
     export_payload,
     new_script_id,
     new_session_id,
+    normalize_system_config,
     parse_import_payload,
     script_columns,
 )
 from app.state import TaskLock, TaskType
 from app.utils.exceptions import BadRequestError, LockBusyError, NotFoundError, UpstreamError
 
-TRIGGERS = ("enter", "option_a", "option_b", "free", "stage", "ending")
+TRIGGERS = ("enter", "option_a", "option_b", "free", "stage", "ending", "system")
 
 # 中文标签兜底（模型不按 JSON 输出时仍能抽出结构）
 _LABELS = {
@@ -133,7 +137,7 @@ def _normalize_display_text(text: str, limit: int = 0) -> str:
 
     模型偶发把 dialogues[].content 写成字符串数组，早期 `_text` 用 str() 会留下
     `['对白一', '对白二']` 这类 Python 字面量；这里从根上还原成可读文本。按用户
-    约定：NPC 说的话不带任何引号（ASCII 单双引号、中文「」『』一律删符号留内容），
+    约定：NPC 说的话不带任何引号（ASCII 单双引号、中文「」『』与弯引号“”‘’一律删符号留内容），
     动作 / 表情 / 内心描写用中文全角括号（）括起来。
     """
     s = (text or "").strip()
@@ -166,9 +170,10 @@ def _normalize_display_text(text: str, limit: int = 0) -> str:
     s = re.sub(r"\[([^\[\]\n]{1,60})\]", _bracket_short, s)
     # 3) 复用已有 JSON 噪声清洗（fenced / 键名 / 结构字符）
     s = _strip_json_noise(s)
-    # 4) 删除全部引号符号（ASCII 单双引号、反引号、中文「」『』），保留引号内文字
+    # 4) 删除全部引号符号（ASCII 单双引号、反引号、中文「」『』、弯引号“”‘’），保留引号内文字
     s = s.replace("'", "").replace('"', "").replace("`", "")
     s = s.replace("「", "").replace("」", "").replace("『", "").replace("』", "")
+    s = s.replace("“", "").replace("”", "").replace("‘", "").replace("’", "")
     s = re.sub(r"[\[\]{}]", "", s)
     # 5) 轻度标点收敛：重复标点、行首孤立标点、行尾空白
     s = re.sub(r"([，。！？；：、])\1+", r"\1", s)
@@ -178,6 +183,25 @@ def _normalize_display_text(text: str, limit: int = 0) -> str:
     s = re.sub(r"\n{3,}", "\n\n", s)
     s = s.strip()
     return s[:limit] if limit else s
+
+
+# V1.7.1：用户在 C 输入框用括号向「系统」提问，如（系统，下一步我该做什么）。
+# 称呼取自剧本 system.name（可自定义），只识别整条消息被括号包裹且以其开头的
+# 形式；普通剧情输入不受影响。
+_SYSTEM_DEFAULT_QUESTION = "下一步我该做什么"
+_SYSTEM_QUESTION_TAIL = r"\s*[，,：:、\s]+\s*(.*?)\s*[）)]$"
+
+
+def parse_system_question(message: str, name: str = "系统") -> str:
+    """识别括号系统问法并返回问题正文；不是系统问法则返回空串。"""
+    s = (message or "").strip()
+    key = re.escape((name or "系统").strip() or "系统")
+    matched = re.match(rf"^[（(]\s*{key}{_SYSTEM_QUESTION_TAIL}", s, re.S)
+    if matched:
+        return _normalize_display_text(matched.group(1), 500) or _SYSTEM_DEFAULT_QUESTION
+    if re.match(rf"^[（(]\s*{key}\s*[）)]$", s):
+        return _SYSTEM_DEFAULT_QUESTION
+    return ""
 
 
 # V1.7.0 补丁：把模型偶发写出的「描写短语：台词」规整成「（描写短语）台词」。
@@ -501,6 +525,9 @@ class ScriptService:
             "max_import_bytes": settings.SCRIPT_MAX_IMPORT_BYTES,
             "max_text_chars": 2000,
             "max_tokens": settings.SCRIPT_MAX_TOKENS,
+            "system_default": default_system_config(),
+            "system_limits": {"name": 20, "description": 300,
+                               "capabilities": 1000, "restrictions": 1000, "prompt": 1000},
         }
 
     # ============================================================ 剧本 CRUD
@@ -735,10 +762,13 @@ class ScriptService:
         payload = _json_loads(row.get("payload"), None)
         # V1.7.0 补丁：历史消息统一走展示层规范（JSON 噪声 / 列表字面量 / 英文引号），
         # 前端无需改动即可拿到干净文本；用户自己输入的内容不做清洗。
+        # V1.7.1：场外系统提示不是剧本台词，跳过「描写短语：台词」括号化规整，
+        # 否则模型答案里的时间 / 比例（如 20:15）会被误改成（…20）15…。
+        is_hint = (row["role"] == "system" and isinstance(payload, dict)
+                   and payload.get("type") == "hint")
         if row["role"] != "user":
-            content = _bracket_stage_directions(
-                _normalize_display_text(content, 1200)
-            )
+            cleaned = _normalize_display_text(content, 1200)
+            content = cleaned if is_hint else _bracket_stage_directions(cleaned)
         payload = _clean_message_payload(payload, roles)
         # NPC 头像按角色表归一化，历史脏值（路径 / 文件名）自动恢复成自带 emoji。
         avatar = row.get("avatar") or ""
@@ -1204,6 +1234,11 @@ class ScriptService:
         user_text = _text(message, 500)
         if not user_text:
             raise BadRequestError("本轮内容不能为空")
+        # V1.7.1：即便绕过前端直接调 /round，括号系统问法也转场外提示，不当剧情输入。
+        sys_cfg = normalize_system_config(content_of(row).get("system"))
+        if trigger == "free" and sys_cfg["enabled"] \
+                and parse_system_question(user_text, sys_cfg["name"]):
+            return await self.answer_system(script_id, session_id, user_text)
         round_no = int(session["round_count"]) + 1
         stage_no = next((i + 1 for i, s in enumerate(content_of(row).get("stages") or [])
                          if isinstance(s, dict) and s.get("id") == session.get("current_stage_id")), 1)
@@ -1223,3 +1258,141 @@ class ScriptService:
         )
         generated["script_id"] = script_id
         return generated
+
+    # ============================================================ V1.7.1 系统互动
+    def _system_hint_prompt(
+        self, script: dict[str, Any], content: dict[str, Any],
+        session: dict[str, Any], question: str, recent: list[dict[str, Any]],
+        sys_cfg: dict[str, Any],
+    ) -> str:
+        """场外提示词：只依据剧本进度给建议；剧本 system 设定决定功能与限制。"""
+        stages = content.get("stages") or []
+        stage_id = session.get("current_stage_id") or ""
+        stage = next((s for s in stages if isinstance(s, dict) and s.get("id") == stage_id), {})
+        clues = content.get("clues") or []
+        found = _json_loads(session.get("clues_found"), [])
+        found = found if isinstance(found, list) else []
+        clue_names = [
+            _text(c.get("name"), 40) for c in clues
+            if isinstance(c, dict) and str(c.get("id")) in {str(x) for x in found}
+        ]
+        history_lines = []
+        for row in recent:
+            role = row.get("role")
+            if role == "user":
+                history_lines.append(f"用户：{_text(row.get('content'), 120)}")
+            elif role == "npc":
+                history_lines.append(
+                    f"{_text(row.get('speaker'), 40)}：{_text(row.get('content'), 120)}"
+                )
+            elif role == "narrator":
+                history_lines.append(f"旁白：{_text(row.get('content'), 120)}")
+        name = sys_cfg["name"]
+        lines = [
+            f"你是剧本杀的场外「{name}」，只在用户主动提问时给出建议。",
+            f"【系统设定】{sys_cfg['description']}" if sys_cfg["description"] else "",
+            f"【你可以做的】{sys_cfg['capabilities']}" if sys_cfg["capabilities"] else "",
+            f"【剧本作者追加的限制】{sys_cfg['restrictions']}" if sys_cfg["restrictions"] else "",
+            f"【剧本作者追加的设定】{sys_cfg['prompt']}" if sys_cfg["prompt"] else "",
+            f"剧本：{script.get('title') or ''}；用户扮演：{script.get('player_role') or '在场者'}。",
+            f"当前阶段：{_text(stage.get('title'), 60) or stage_id}；"
+            f"阶段目标：{_text(stage.get('goal'), 200)}；"
+            f"场景：{_text(stage.get('setting'), 200)}。",
+            f"本阶段第 {int(session.get('stage_round') or 0)} 轮，已获线索："
+            + ("、".join(clue_names) if clue_names else "暂无"),
+            "最近剧情：" + (" / ".join(history_lines[-8:]) if history_lines else "开场不久"),
+            f"用户的问题：{_text(question, 500)}",
+            # 以下为始终生效的硬底线，剧本配置只能收紧、不能放开
+            "要求：用中文直接回答，不超过 200 字；只给可操作的下一步建议或解释当前局面，"
+            "不写 JSON、不加引号、不用 markdown、不提模型与系统本身；"
+            "绝不剧透任何角色的秘密与结局，不替用户做决定，不假装知道线索册之外的信息。",
+        ]
+        return "\n".join(line for line in lines if line)
+
+    async def answer_system(
+        self, script_id: str, session_id: str, message: str,
+    ) -> dict[str, Any]:
+        """V1.7.1：括号系统问法 => 场外建议；不推进剧情轮次与阶段状态机。"""
+        row = await self._get_script_row(script_id)
+        session = await self._get_session(session_id)
+        if session["script_id"] != script_id:
+            raise BadRequestError("会话与剧本不匹配")
+        content = content_of(row)
+        sys_cfg = normalize_system_config(content.get("system"))
+        if not sys_cfg["enabled"]:
+            raise BadRequestError("该剧本未启用系统功能")
+        question = parse_system_question(message, sys_cfg["name"])
+        if not question:
+            raise BadRequestError(f"请用（{sys_cfg['name']}，你的问题）的形式提问")
+        if session.get("status") == "finished":
+            raise BadRequestError("本次游玩已结束，可重新开始")
+
+        task_id = uuid.uuid4().hex[:12]
+        if not self.lock.try_acquire(TaskType.CHAT, task_id=task_id):
+            raise LockBusyError()
+        try:
+            recent = await self.db.fetch_all(
+                "SELECT role, speaker, content FROM script_messages "
+                "WHERE session_id = ? ORDER BY id DESC LIMIT 12",
+                (session_id,),
+            )
+            recent = list(reversed(recent or []))
+            prompt = self._system_hint_prompt(row, content, session, question, recent, sys_cfg)
+            persona = "你是剧本杀的场外提示系统，只依据当前进度给建议。"
+            if sys_cfg["description"]:
+                persona += f" {sys_cfg['description']}"
+            if sys_cfg["restrictions"]:
+                persona += f" 必须遵守：{sys_cfg['restrictions']}"
+            context = [
+                {"role": "system", "content": persona},
+                {"role": "user", "content": prompt},
+            ]
+            try:
+                result = await asyncio.wait_for(
+                    self.llm.chat(context, options={"num_predict": 400}),
+                    timeout=settings.OLLAMA_READ_TIMEOUT + 5,
+                )
+                advice = _normalize_display_text(result.content, 500)
+            except Exception as exc:  # noqa: BLE001 — 上游异常用确定性兜底，不打断游玩
+                logger.warning(f"[script] system hint failed: {type(exc).__name__}: {exc}")
+                advice = ""
+            if not advice:
+                stages = content.get("stages") or []
+                stage_id = session.get("current_stage_id") or ""
+                stage = next((s for s in stages if isinstance(s, dict) and s.get("id") == stage_id), {})
+                goal = _text(stage.get("goal"), 200) or "继续收集线索、推进剧情"
+                advice = (
+                    f"当前阶段的目标是{goal}。你可以先回顾已获得的线索，"
+                    "选择追问在场角色或查看场景中尚未留意的物件；"
+                    "具体走向由你决定，这里不替你下结论。"
+                )
+        finally:
+            self.lock.release()
+
+        now = _now()
+        stages = content.get("stages") or []
+        stage_no = next((i + 1 for i, s in enumerate(stages)
+                         if isinstance(s, dict) and s.get("id") == session.get("current_stage_id")), 1)
+        async def _insert(role: str, speaker: str, avatar: str, text: str, payload: str | None) -> None:
+            await self.db.execute(
+                "INSERT INTO script_messages "
+                "(session_id, script_id, role, speaker, avatar, content, payload, trigger, "
+                " stage_no, round_no, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'system', ?, ?, ?)",
+                (session_id, script_id, role, speaker, avatar, text, payload,
+                 stage_no, int(session.get("round_count") or 0), now),
+            )
+        await _insert("user", "我", "🙂", _text(message, 500), None)
+        hint_payload = json.dumps({
+            "type": "hint", "question": question, "stage_no": stage_no,
+            "name": sys_cfg["name"],
+        }, ensure_ascii=False)
+        await _insert("system", sys_cfg["name"], "🧭", advice, hint_payload)
+        return {
+            "hint": advice,
+            "question": question,
+            "system": sys_cfg,
+            "messages": await self.list_messages(script_id, session_id),
+            "session": self._public_session(await self._get_session(session_id), content),
+            "script_id": script_id,
+        }

@@ -20,6 +20,23 @@ const session = computed(() => store.scriptSession || {})
 const finished = computed(() => session.value.status === 'finished' || !!store.scriptEnding)
 const options = computed(() => store.scriptOptions || [])
 const canSend = computed(() => !store.scriptBusy && !!session.value.id && !!draft.value.trim() && !finished.value)
+const sysName = computed(() => store.scriptSystem?.name || '系统')
+const composerPlaceholder = computed(() => {
+  if (store.scriptBusy) return '正在推进剧情，说完这轮就能继续…'
+  const tip = store.scriptSystem?.enabled === false
+    ? '' : `；用（${sysName.value}，你的问题）向场外系统求助`
+  return `自定义回复：想做什么、想问谁，直接写下来${tip}（Enter 发送，Shift+Enter 换行）`
+})
+
+// V1.7.1：称呼可由剧本 system.name 自定义；整条被括号包裹才识别，普通输入不受影响。
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+function isSystemQuestion(text, name) {
+  const key = escapeRe(String(name || '系统').trim() || '系统')
+  return new RegExp(`^[（(]\\s*${key}\\s*[，,：:、\\s]`).test(text)
+    || new RegExp(`^[（(]\\s*${key}\\s*[）)]$`).test(text)
+}
 const stageText = computed(() => {
   const s = session.value
   return `阶段 ${s.stage_no || 1} / ${s.stage_count || 1} · 本阶段第 ${s.stage_round || 0} 轮`
@@ -74,7 +91,12 @@ async function send() {
   const text = draft.value.trim()
   if (!text || !canSend.value) return
   draft.value = ''
-  await store.sendScriptRound('free', text)
+  const sys = store.scriptSystem
+  if (sys?.enabled !== false && isSystemQuestion(text, sys?.name)) {
+    await store.sendScriptSystem(text)
+  } else {
+    await store.sendScriptRound('free', text)
+  }
   await nextTick()
   focusInput()
 }
@@ -118,7 +140,7 @@ function clueNames(ids) {
       <span>{{ stageText }}</span>
       <span class="script-stage-sep">·</span>
       <span>{{ clueText }}</span>
-      <span v-if="store.scriptBusy" class="script-stage-busy">主持人正在组织下一轮…</span>
+      <span v-if="store.scriptBusy" class="script-stage-busy">{{ store.scriptHintBusy ? '系统正在查看剧情进度…' : '主持人正在组织下一轮…' }}</span>
     </div>
 
     <div ref="feedEl" class="script-feed">
@@ -132,6 +154,7 @@ function clueNames(ids) {
             <span v-else-if="m.failed" class="script-user-state">未送达，可再说一次</span>
             <span v-else-if="m.trigger === 'option_a'" class="script-user-state">选择 A</span>
             <span v-else-if="m.trigger === 'option_b'" class="script-user-state">选择 B</span>
+            <span v-else-if="m.trigger === 'system'" class="script-user-state">向{{ sysName }}提问 · 不推进剧情</span>
           </div>
           <span class="script-user-avatar">🙂</span>
         </div>
@@ -159,6 +182,18 @@ function clueNames(ids) {
             <b>{{ m.speaker || 'NPC' }}</b>
             <div class="script-npc-bubble">{{ m.content }}</div>
           </div>
+        </div>
+
+        <!-- V1.7.1 场外系统提示：与结局消息同为 role=system，靠 trigger / payload.type 区分 -->
+        <div v-else-if="m.role === 'system' && (payloadOf(m).type === 'hint' || m.trigger === 'system')"
+             class="script-hint-card" :class="{ 'is-pending': m.pending }">
+          <div class="script-hint-head">
+            <span class="script-hint-avatar">🧭</span>
+            <b>{{ payloadOf(m).name || m.speaker || sysName }}</b>
+            <span class="script-hint-tag">场外提示 · 不推进剧情</span>
+          </div>
+          <p :class="{ 'is-pending': m.pending }">{{ m.content }}</p>
+          <div v-if="payloadOf(m).question" class="script-hint-q">问：{{ payloadOf(m).question }}</div>
         </div>
 
         <!-- 结局 -->
@@ -206,7 +241,7 @@ function clueNames(ids) {
           v-model="draft"
           class="script-input"
           rows="2"
-          :placeholder="store.scriptBusy ? '正在推进剧情，说完这轮就能继续…' : '自定义回复：想做什么、想问谁，直接写下来（Enter 发送，Shift+Enter 换行）'"
+          :placeholder="composerPlaceholder"
           :disabled="store.scriptBusy || !session.id"
           @keydown="onKeydown"
         ></textarea>

@@ -98,6 +98,17 @@ export const useAppStore = defineStore('app', () => {
   const scriptSession = ref(null) // 当前游玩会话概要（阶段 / 线索 / 结局）
   const scriptMessages = ref([]) // 当前会话消息
   const scriptBusy = ref(false)
+  const scriptHintBusy = ref(false) // V1.7.1：系统提示生成中（与剧情轮次区分状态文案）
+  // V1.7.1 剧本级「系统」设定：从剧本详情读取，旧数据兜底为出厂默认
+  const scriptSystem = computed(() => {
+    const base = {
+      enabled: true, name: '系统', description: '',
+      capabilities: '', restrictions: '', prompt: '',
+    }
+    const raw = scriptDetail.value?.system
+    if (!raw || typeof raw !== 'object') return base
+    return { ...base, ...raw, enabled: raw.enabled !== false, name: raw.name || '系统' }
+  })
   const scriptView = ref('list') // list | play | editor
   const scriptEditorMode = ref('create') // create | edit
   const scriptEditorDraft = ref(null) // 编辑器草稿（chatbuddy.script/v1 单条目）
@@ -1051,6 +1062,56 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /**
+   * V1.7.1：括号系统问法走场外提示接口，不推进剧情轮次与阶段状态机。
+   * 乐观渲染用户消息 + 系统「正在查看进度」占位，失败标未送达。
+   */
+  async function sendScriptSystem(text) {
+    const msg = (text || '').trim()
+    const id = scriptDetail.value?.id || ''
+    const sid = scriptSession.value?.id || ''
+    if (!msg || scriptBusy.value || !sid || !id) return false
+    scriptBusy.value = true
+    scriptHintBusy.value = true
+    scriptError.value = ''
+    const userIndex = scriptMessages.value.length
+    scriptMessages.value = [
+      ...scriptMessages.value,
+      {
+        role: 'user', speaker: '我', avatar: '🙂', content: msg, trigger: 'system',
+        round_no: scriptSession.value?.round_no || 0,
+        stage_no: scriptSession.value?.stage_no || 0,
+        created_at: new Date().toISOString(), pending: true, failed: false,
+      },
+      {
+        id: `hint-pending-${Date.now()}`, role: 'system', speaker: '系统', avatar: '🧭',
+        content: '正在查看剧情进度…', payload: { type: 'hint' },
+        round_no: scriptSession.value?.round_no || 0,
+        stage_no: scriptSession.value?.stage_no || 0,
+        created_at: new Date().toISOString(), pending: true,
+      },
+    ]
+    try {
+      const res = await api.scriptSystem(id, { session_id: sid, message: msg })
+      const data = res.data || {}
+      if (Array.isArray(data.messages)) scriptMessages.value = data.messages
+      if (data.session) scriptSession.value = data.session
+      syncScriptRound()
+      return true
+    } catch (err) {
+      const user = scriptMessages.value[userIndex]
+      if (user && user.pending) { user.pending = false; user.failed = true }
+      scriptMessages.value = scriptMessages.value.slice(0, userIndex + 1)
+      scriptError.value = err.message || '系统回复失败'
+      showNotice(scriptError.value)
+      syncScriptRound()
+      return false
+    } finally {
+      scriptBusy.value = false
+      scriptHintBusy.value = false
+    }
+  }
+
   async function leaveScript() {
     const id = scriptDetail.value?.id || ''
     const sid = scriptSession.value?.id || ''
@@ -1176,6 +1237,7 @@ export const useAppStore = defineStore('app', () => {
     scriptEditorDraft.value = null
     scriptEditorDirty.value = false
     scriptBusy.value = false
+    scriptHintBusy.value = false
     stopScriptEnterProgress()
     scriptEntering.value = false
     scriptEnterProgress.value = 0
@@ -1333,7 +1395,9 @@ export const useAppStore = defineStore('app', () => {
     scriptImportOpen, scriptImportItems, scriptImportFileName, scriptManagerOpen,
     scriptChoiceOpen, scriptPendingId, scriptError, scriptOptions, scriptEnding,
     scriptEntering, scriptEnterProgress, scriptEnterStage,
+    scriptHintBusy, scriptSystem,
     loadScriptConfig, loadScripts, openScript, enterScript, sendScriptRound, leaveScript,
+    sendScriptSystem,
     startCreateScript, startEditScript, saveScriptDraft, playScriptDraft,
     exportScripts, importScriptItems, deleteScriptById, resetScript,
   }

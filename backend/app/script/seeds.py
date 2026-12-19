@@ -3,7 +3,7 @@
 内容稿来源：outputs/V1.7_内置剧本_雨夜来信.json（chatbuddy.script/v1 单条目），
 此处固化为 Python 字面量，避免运行时依赖工作区外部文件；migrate_v17 以
 BUILTIN_SCRIPT_ID 落库，content 列存 opening / gm_prompt / roles / stages /
-clues / endings，与导入导出格式一一映射。
+clues / endings / system（V1.7.1 系统设定），与导入导出格式一一映射。
 """
 from __future__ import annotations
 
@@ -161,5 +161,13 @@ BUILTIN_SCRIPT = {
       "condition": "clues_found 少于 3 条，或用户最终指认对象错误、把信判为威胁，或 s4 达到 max_rounds 仍未达成 goal"
     }
   ],
+  "system": {
+    "enabled": True,
+    "name": "系统",
+    "description": "听雨居的场外记录提示，只依据当前阶段、已记录线索与在场人物回答提问。",
+    "capabilities": "提示下一步可以追问谁或查看什么；解释当前阶段目标与已记录线索；复盘记录本里已有的信息",
+    "restrictions": "不说出任何角色的秘密、结局与真相；不替记录人做判断；不虚构线索册之外的情节",
+    "prompt": "语气克制，像记录本边上的一行批注，不超过 200 字。"
+  },
   "sort": 1
 }

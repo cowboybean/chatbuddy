@@ -13,6 +13,7 @@
 - DELETE /script/scripts/{id}              删除自定义剧本（内置拒绝 1002）
 - POST   /script/scripts/{id}/enter        进入：new | resume
 - POST   /script/scripts/{id}/round        下一轮：option_a | option_b | free
+- POST   /script/scripts/{id}/system       V1.7.1 场外系统提问（括号问法，不推进剧情）
 - GET    /script/scripts/{id}/messages     当前会话历史消息
 - POST   /script/scripts/{id}/leave        退出（关闭会话、保留消息）
 """
@@ -42,6 +43,11 @@ class RoundPayload(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=100)
     trigger: str = Field(default="free", max_length=10)
     message: str = Field(default="", max_length=2000)
+
+
+class SystemPayload(BaseModel):
+    session_id: str = Field(..., min_length=1, max_length=100)
+    message: str = Field(..., min_length=1, max_length=500)
 
 
 class LeavePayload(BaseModel):
@@ -107,6 +113,11 @@ async def script_round(script_id: str, payload: RoundPayload, request: Request) 
     return ok(await _svc(request).submit_round(
         script_id, payload.session_id, payload.trigger, payload.message,
     ))
+
+
+@router.post("/script/scripts/{script_id}/system", response_model=ApiResponse, summary="场外系统提问（V1.7.1）")
+async def system_hint(script_id: str, payload: SystemPayload, request: Request) -> ApiResponse:
+    return ok(await _svc(request).answer_system(script_id, payload.session_id, payload.message))
 
 
 @router.get("/script/scripts/{script_id}/messages", response_model=ApiResponse, summary="剧本会话历史消息")

@@ -32,6 +32,13 @@ _STAGE_LIMITS = {"id": 40, "title": 60, "setting": 600, "goal": 600, "narration"
 _CLUE_LIMITS = {"id": 40, "name": 60, "description": 600, "stage_id": 40}
 _ENDING_LIMITS = {"id": 40, "title": 60, "narration": 1200, "condition": 400}
 
+# V1.7.1：剧本级「系统」设定（场外提示的功能 / 限制 / 触发称呼）。
+# 存进 content JSON，导入 / 导出 / 创作同构；旧剧本缺该字段时自动取默认值。
+_SYSTEM_LIMITS = {
+    "name": 20, "description": 300, "capabilities": 1000,
+    "restrictions": 1000, "prompt": 1000,
+}
+
 _REQUIRED_TOP = ("title", "opening", "gm_prompt")
 # condition 里可能出现 c1 / e1 形式的定义内 id，校验其确实存在
 _CONDITION_ID = re.compile(r"\b([resc]\d{1,3})\b")
@@ -47,6 +54,31 @@ def _text(value: Any, limit: int) -> str:
 
 def _clean_fields(raw: dict[str, Any], limits: dict[str, int]) -> dict[str, Any]:
     return {key: _text(raw.get(key), limit) for key, limit in limits.items()}
+
+
+def default_system_config() -> dict[str, Any]:
+    """V1.7.1 系统设定的出厂默认值（旧剧本 / 未配置项共用）。"""
+    return {
+        "enabled": True,
+        "name": "系统",
+        "description": "场外提示系统，只依据当前剧情进度回答提问、给出可操作的下一步建议。",
+        "capabilities": "提示下一步可以做什么；解释当前局面、阶段目标与已获线索；复盘已有信息",
+        "restrictions": "不剧透角色秘密与结局；不替用户做决定；不虚构线索册之外的信息；不推进剧情轮次",
+        "prompt": "",
+    }
+
+
+def normalize_system_config(raw: Any) -> dict[str, Any]:
+    """把任意来源的 system 设定清洗成完整结构；键缺失取默认值，显式空串保留。"""
+    out = default_system_config()
+    if not isinstance(raw, dict):
+        return out
+    for key, limit in _SYSTEM_LIMITS.items():
+        if key in raw:
+            out[key] = _text(raw[key], limit)
+    out["enabled"] = raw.get("enabled") is not False
+    out["name"] = out["name"] or "系统"
+    return out
 
 
 def new_script_id() -> str:
@@ -153,6 +185,7 @@ def clean_script_definition(raw: Any) -> dict[str, Any]:
         sort = 0
     data.update({
         "roles": roles, "stages": stages, "clues": clues, "endings": endings,
+        "system": normalize_system_config(raw.get("system")),
         "sort": max(0, min(sort, 100000)),
     })
     return data
@@ -160,7 +193,7 @@ def clean_script_definition(raw: Any) -> dict[str, Any]:
 
 def script_columns(definition: dict[str, Any]) -> dict[str, Any]:
     """定义 -> 数据库列：元数据提为顶层列，其余结构化部分进 content JSON。"""
-    content_keys = ("opening", "gm_prompt", "roles", "stages", "clues", "endings")
+    content_keys = ("opening", "gm_prompt", "roles", "stages", "clues", "endings", "system")
     return {
         "title": definition["title"],
         "genre": definition.get("genre") or "未分类",
@@ -196,6 +229,7 @@ def definition_from_row(row: dict[str, Any]) -> dict[str, Any]:
         "stages": content.get("stages") or [],
         "clues": content.get("clues") or [],
         "endings": content.get("endings") or [],
+        "system": normalize_system_config(content.get("system")),
         "sort": int(row.get("sort") or 0),
     }
 

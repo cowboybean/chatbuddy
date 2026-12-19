@@ -75,7 +75,7 @@ if errorlevel 8 ( echo [ERROR] copying backend app failed. & goto :fail )
 robocopy "%SRC%backend\static" "%DIST%\backend\static" /E /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 ( echo [ERROR] copying static failed. & goto :fail )
 
-> "%DIST%\backend\.env" echo APP_VERSION=1.7.0
+> "%DIST%\backend\.env" echo APP_VERSION=1.7.1
 >> "%DIST%\backend\.env" echo APP_HOST=127.0.0.1
 >> "%DIST%\backend\.env" echo APP_PORT=8000
 >> "%DIST%\backend\.env" echo APP_DEBUG=false

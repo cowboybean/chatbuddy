@@ -1038,6 +1038,12 @@ button:disabled { cursor: not-allowed; }
 .live-settings-switch-row > span:first-child { display: flex; flex-direction: column; gap: 3px; }
 .live-settings-switch-row b { font-size: 13px; color: var(--text); font-weight: 500; }
 .live-settings-switch-row small { font-size: 11px; color: #9aa0a6; line-height: 1.5; }
+/* V1.7.1 剧本编辑器：系统设定说明 */
+.script-editor-tip {
+  margin: 0 0 12px; padding: 9px 12px; border-radius: 8px;
+  background: #f4fcf7; border: 1px solid #d8f0e1;
+  font-size: 11.5px; line-height: 1.7; color: #5b6b60;
+}
 .live-switch { position: relative; flex-shrink: 0; width: 42px; height: 24px; }
 .live-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .live-switch i {
@@ -1296,6 +1302,29 @@ button:disabled { cursor: not-allowed; }
 }
 .script-user-state { margin: 4px 2px 0; font-size: 10px; color: #a6a2b3; }
 .script-user-row.is-failed .script-user-state { color: #e05b5b; }
+/* V1.7.1 场外系统提示卡：微信绿系，与紫色剧情卡 / 结局卡区分 */
+.script-hint-card {
+  max-width: 720px; margin: 14px auto; padding: 12px 16px;
+  border: 1px solid #bfe9cd; border-left: 3px solid var(--wx-green);
+  border-radius: 10px; background: #f4fcf7;
+}
+.script-hint-head { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; }
+.script-hint-avatar {
+  width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: #fff; border: 1px solid #d8f0e1; font-size: 13px;
+}
+.script-hint-head b { font-size: 12px; color: var(--wx-green-dark); }
+.script-hint-tag {
+  margin-left: auto; padding: 2px 8px; border-radius: 10px;
+  background: #e6f7ed; color: var(--wx-green-dark); font-size: 10px;
+}
+.script-hint-card p { margin: 0; font-size: 13px; line-height: 1.8; color: #374151; }
+.script-hint-card p.is-pending { color: #8a9b90; font-style: italic; }
+.script-hint-q {
+  margin-top: 7px; padding-top: 7px; border-top: 1px dashed #d8f0e1;
+  font-size: 11px; color: #7c8f83; word-break: break-all;
+}
+
 .script-ending-card {
   max-width: 720px; margin: 16px auto; padding: 18px 20px;
   border: 1px solid #e3d9ff; border-radius: 12px; background: #fff;
